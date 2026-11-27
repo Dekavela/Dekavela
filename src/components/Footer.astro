@@ -1,0 +1,96 @@
+---
+// src/components/Footer.astro
+import { url } from '../lib/url';
+import { site, navLinks, socials } from '../lib/site';
+
+const year = new Date().getFullYear();
+---
+
+<footer class="site-footer">
+  <div class="container grid">
+    <div class="about">
+      <p class="name">{site.name}</p>
+      <p class="tagline">{site.tagline}</p>
+    </div>
+
+    <nav aria-label="Footer">
+      <p class="eyebrow">Explore</p>
+      <ul>
+        {navLinks.map((l) => <li><a href={url(l.href)}>{l.label}</a></li>)}
+      </ul>
+    </nav>
+
+    <div>
+      <p class="eyebrow">Follow</p>
+      <ul>
+        {socials.map((s) => (
+          <li><a href={s.href} rel="noopener" target="_blank">{s.label}</a></li>
+        ))}
+      </ul>
+    </div>
+
+    <div>
+      <p class="eyebrow">Contact</p>
+      <ul>
+        <li><a href={`mailto:${site.email}`}>{site.email}</a></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="container legal">
+    <p>© {year} {site.name}. All rights reserved.</p>
+  </div>
+</footer>
+
+<style>
+  .site-footer {
+    margin-top: var(--space-6);
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--color-line);
+    background: var(--color-surface);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr 1fr;
+    gap: var(--space-4);
+  }
+  .name {
+    font-family: var(--font-display);
+    font-size: 2rem;
+    margin-bottom: var(--space-1);
+  }
+  .tagline {
+    color: var(--color-muted);
+    max-width: 28ch;
+  }
+  ul {
+    list-style: none;
+    margin: var(--space-2) 0 0;
+    padding: 0;
+    display: grid;
+    gap: 0.5rem;
+  }
+  li a {
+    font-size: 0.95rem;
+    transition: opacity var(--duration) var(--ease);
+  }
+  li a:hover {
+    opacity: 0.55;
+  }
+  .legal {
+    margin-top: var(--space-5);
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--color-line);
+    font-size: 0.8rem;
+    color: var(--color-muted);
+  }
+
+  @media (max-width: 760px) {
+    .grid {
+      grid-template-columns: 1fr 1fr;
+    }
+    .about {
+      grid-column: 1 / -1;
+    }
+  }
+</style>

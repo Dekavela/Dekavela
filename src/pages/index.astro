@@ -1,13 +1,35 @@
 ---
+// src/pages/index.astro
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { url } from '../lib/url';
 ---
 
 <BaseLayout title="Dekavela — DKV Organization">
-  <main>
-    <h1>Dekavela</h1>
-    <p>Foundation is live.</p>
-    <p>Base-path test: <a href={url('about/')}>{url('about/')}</a> (404 is expected for now)</p>
-    <img src={url('favicon.svg')} alt="Favicon test" width="48" height="48" />
-  </main>
+  <section class="hero container">
+    <p class="eyebrow">Visual Communication Design</p>
+    <h1>Where design <em>takes form.</em></h1>
+    <p class="lead">
+      Dekavela is the creative collective of our DKV department: events, work
+      and a growing archive, all in one place.
+    </p>
+  </section>
 </BaseLayout>
+
+<style>
+  .hero {
+    padding-block: var(--space-6) var(--space-5);
+  }
+  h1 {
+    margin-top: var(--space-3);
+    font-size: clamp(3rem, 9vw, 8rem);
+    max-width: 14ch;
+  }
+  h1 em {
+    font-style: italic;
+  }
+  .lead {
+    margin-top: var(--space-4);
+    max-width: 46ch;
+    font-size: 1.15rem;
+    color: var(--color-muted);
+  }
+</style>
