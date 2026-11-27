@@ -1,0 +1,14 @@
+---
+// src/pages/index.astro
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { url } from '../lib/url';
+---
+
+<BaseLayout title="Dekavela — DKV Organization">
+  <main>
+    <h1>Dekavela</h1>
+    <p>Foundation is live.</p>
+    <p>Base-path test: <a href={url('about/')}>{url('about/')}</a> (404 is expected for now)</p>
+    <img src={url('favicon.svg')} alt="Favicon test" width="48" height="48" />
+  </main>
+</BaseLayout>
