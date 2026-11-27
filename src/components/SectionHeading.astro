@@ -1,0 +1,40 @@
+---
+// src/components/SectionHeading.astro
+interface Props {
+  eyebrow?: string;
+  title: string;
+  href?: string;
+  linkLabel?: string;
+}
+const { eyebrow, title, href, linkLabel = 'View all' } = Astro.props;
+---
+
+<div class="heading">
+  <div>
+    {eyebrow && <p class="eyebrow">{eyebrow}</p>}
+    <h2>{title}</h2>
+  </div>
+  {href && <a class="more" href={href}>{linkLabel} →</a>}
+</div>
+
+<style>
+  .heading {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+  }
+  h2 {
+    margin-top: var(--space-1);
+    font-size: clamp(2rem, 4.5vw, 3.5rem);
+  }
+  .more {
+    font-size: 0.8rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    padding-bottom: 0.4rem;
+    border-bottom: 1px solid var(--color-text);
+  }
+</style>

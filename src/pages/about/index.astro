@@ -1,0 +1,276 @@
+---
+// src/pages/about/index.astro
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import SectionHeading from '../../components/SectionHeading.astro';
+import { organization as org } from '../../data/organization';
+import { site, socials } from '../../lib/site';
+
+// Core board = members without a division.
+const board = org.members.filter((m) => !m.division);
+
+// Members grouped under each division.
+const byDivision = org.divisions.map((d) => ({
+  ...d,
+  members: org.members.filter((m) => m.division === d.slug),
+}));
+
+const initials = (name: string) =>
+  name
+    .split(' ')
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+---
+
+<BaseLayout
+  title="About — Dekavela"
+  description="Learn about Dekavela: our story, vision, divisions and team."
+>
+  <PageHeader
+    eyebrow="About"
+    title="Who we are"
+    lead={org.intro}
+  />
+
+  <!-- Facts -->
+  <section class="section container">
+    <dl class="facts">
+      <div><dt>Organization</dt><dd>{org.fullName}</dd></div>
+      <div><dt>School</dt><dd>{org.school}</dd></div>
+      <div><dt>Department</dt><dd>{org.department}</dd></div>
+      <div><dt>Founded</dt><dd>{org.founded}</dd></div>
+      <div><dt>Current term</dt><dd>{org.term}</dd></div>
+    </dl>
+  </section>
+
+  <!-- Vision & mission -->
+  <section class="section container vm">
+    <div>
+      <p class="eyebrow">Vision</p>
+      <p class="statement">{org.vision}</p>
+    </div>
+    <div>
+      <p class="eyebrow">Mission</p>
+      <ol class="missions">
+        {org.missions.map((m) => <li>{m}</li>)}
+      </ol>
+    </div>
+  </section>
+
+  <!-- History -->
+  <section class="section container">
+    <SectionHeading eyebrow="History" title="Our story" />
+    <ol class="timeline">
+      {org.history.map((h) => (
+        <li>
+          <span class="year">{h.year}</span>
+          <div>
+            <h3>{h.title}</h3>
+            <p>{h.text}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  </section>
+
+  <!-- Divisions -->
+  <section id="divisions" class="section container">
+    <SectionHeading eyebrow="Structure" title="Divisions" />
+    <div class="division-list">
+      {byDivision.map((d) => (
+        <article>
+          <h3>{d.name}</h3>
+          <p class="d-desc">{d.description}</p>
+          {d.members.length > 0 && (
+            <ul class="d-members">
+              {d.members.map((m) => (
+                <li>{m.name} <span>— {m.role}</span></li>
+              ))}
+            </ul>
+          )}
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <!-- Core board -->
+  <section class="section container">
+    <SectionHeading eyebrow={`Term ${org.term}`} title="Core board" />
+    <ul class="board">
+      {board.map((m) => (
+        <li>
+          <span class="avatar" aria-hidden="true">{initials(m.name)}</span>
+          <p class="m-name">{m.name}</p>
+          <p class="m-role">{m.role}</p>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <!-- Contact -->
+  <section class="section container contact">
+    <SectionHeading eyebrow="Contact" title="Get in touch" />
+    <p>
+      <a class="mail" href={`mailto:${site.email}`}>{site.email}</a>
+    </p>
+    <ul class="social">
+      {socials.map((s) => (
+        <li><a href={s.href} target="_blank" rel="noopener">{s.label}</a></li>
+      ))}
+    </ul>
+  </section>
+</BaseLayout>
+
+<style>
+  .facts {
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: var(--space-3);
+  }
+  dt {
+    font-size: 0.75rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  dd {
+    margin: 0.4rem 0 0;
+    font-family: var(--font-display);
+    font-size: 1.4rem;
+  }
+
+  .vm {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-5);
+    border-top: 1px solid var(--color-line);
+  }
+  .statement {
+    margin-top: var(--space-2);
+    font-family: var(--font-display);
+    font-size: clamp(1.6rem, 3vw, 2.4rem);
+    line-height: 1.2;
+  }
+  .missions {
+    margin: var(--space-2) 0 0;
+    padding-left: 1.2rem;
+    display: grid;
+    gap: var(--space-2);
+    color: var(--color-muted);
+  }
+
+  .timeline {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--color-text);
+  }
+  .timeline li {
+    display: grid;
+    grid-template-columns: 8rem 1fr;
+    gap: var(--space-3);
+    padding-block: var(--space-3);
+    border-bottom: 1px solid var(--color-line);
+  }
+  .year {
+    font-family: var(--font-display);
+    font-size: 1.8rem;
+  }
+  .timeline h3 {
+    font-size: 1.5rem;
+    margin-bottom: 0.3rem;
+  }
+  .timeline p {
+    color: var(--color-muted);
+    max-width: 55ch;
+  }
+
+  .division-list {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--space-4) var(--space-5);
+  }
+  .division-list article {
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--color-text);
+  }
+  .division-list h3 {
+    font-size: 2rem;
+    margin-bottom: var(--space-1);
+  }
+  .d-desc {
+    color: var(--color-muted);
+  }
+  .d-members {
+    list-style: none;
+    margin: var(--space-2) 0 0;
+    padding: 0;
+    font-size: 0.95rem;
+  }
+  .d-members span {
+    color: var(--color-muted);
+  }
+
+  .board {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: var(--space-4) var(--space-3);
+  }
+  .avatar {
+    display: grid;
+    place-items: center;
+    width: 5rem;
+    height: 5rem;
+    border: 1px solid var(--color-text);
+    border-radius: 50%;
+    font-family: var(--font-display);
+    font-size: 1.6rem;
+    margin-bottom: var(--space-2);
+  }
+  .m-name {
+    font-weight: 500;
+  }
+  .m-role {
+    color: var(--color-muted);
+    font-size: 0.9rem;
+  }
+
+  .mail {
+    font-family: var(--font-display);
+    font-size: clamp(1.6rem, 4vw, 3rem);
+    border-bottom: 1px solid var(--color-text);
+  }
+  .social {
+    list-style: none;
+    margin: var(--space-3) 0 0;
+    padding: 0;
+    display: flex;
+    gap: var(--space-3);
+  }
+  .social a {
+    font-size: 0.8rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .social a:hover {
+    opacity: 0.55;
+  }
+
+  @media (max-width: 760px) {
+    .vm,
+    .division-list {
+      grid-template-columns: 1fr;
+      gap: var(--space-4);
+    }
+    .timeline li {
+      grid-template-columns: 1fr;
+      gap: var(--space-1);
+    }
+  }
+</style>

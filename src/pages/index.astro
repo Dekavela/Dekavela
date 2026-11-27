@@ -1,16 +1,79 @@
 ---
 // src/pages/index.astro
 import BaseLayout from '../layouts/BaseLayout.astro';
+import SectionHeading from '../components/SectionHeading.astro';
+import { url } from '../lib/url';
+import { organization as org } from '../data/organization';
 ---
 
 <BaseLayout title="Dekavela — DKV Organization">
+  <!-- Hero -->
   <section class="hero container">
-    <p class="eyebrow">Visual Communication Design</p>
+    <p class="eyebrow">{org.department}</p>
     <h1>Where design <em>takes form.</em></h1>
-    <p class="lead">
-      Dekavela is the creative collective of our DKV department: events, work
-      and a growing archive, all in one place.
-    </p>
+    <p class="lead">{org.intro}</p>
+    <div class="actions">
+      <a class="btn" href={url('about/')}>About us</a>
+      <a class="btn btn--ghost" href={url('gallery/')}>See our work</a>
+    </div>
+  </section>
+
+  <!-- Vision & mission -->
+  <section class="section container vm">
+    <div>
+      <p class="eyebrow">Vision</p>
+      <p class="statement">{org.vision}</p>
+    </div>
+    <div>
+      <p class="eyebrow">Mission</p>
+      <ol class="missions">
+        {org.missions.map((m) => <li>{m}</li>)}
+      </ol>
+    </div>
+  </section>
+
+  <!-- Divisions -->
+  <section class="section container">
+    <SectionHeading
+      eyebrow="What we do"
+      title="Our divisions"
+      href={url('about/#divisions')}
+      linkLabel="Learn more"
+    />
+    <ul class="divisions">
+      {org.divisions.map((d, i) => (
+        <li>
+          <span class="num">{String(i + 1).padStart(2, '0')}</span>
+          <h3>{d.name}</h3>
+          <p>{d.description}</p>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <!-- Explore (links go live in later phases) -->
+  <section class="section container">
+    <SectionHeading eyebrow="Explore" title="Everything in one place" />
+    <ul class="explore">
+      <li>
+        <a href={url('events/')}>
+          <span class="label">Events</span>
+          <span class="desc">Upcoming and past activities</span>
+        </a>
+      </li>
+      <li>
+        <a href={url('gallery/')}>
+          <span class="label">Gallery</span>
+          <span class="desc">Posters, photography and design work</span>
+        </a>
+      </li>
+      <li>
+        <a href={url('marketplace/')}>
+          <span class="label">Marketplace</span>
+          <span class="desc">Merchandise and creative services</span>
+        </a>
+      </li>
+    </ul>
   </section>
 </BaseLayout>
 
@@ -18,18 +81,118 @@ import BaseLayout from '../layouts/BaseLayout.astro';
   .hero {
     padding-block: var(--space-6) var(--space-5);
   }
-  h1 {
+  .hero h1 {
     margin-top: var(--space-3);
     font-size: clamp(3rem, 9vw, 8rem);
     max-width: 14ch;
   }
-  h1 em {
+  .hero h1 em {
     font-style: italic;
   }
   .lead {
     margin-top: var(--space-4);
-    max-width: 46ch;
+    max-width: 50ch;
     font-size: 1.15rem;
     color: var(--color-muted);
+  }
+  .actions {
+    margin-top: var(--space-4);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .vm {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-5);
+    border-top: 1px solid var(--color-line);
+  }
+  .statement {
+    margin-top: var(--space-2);
+    font-family: var(--font-display);
+    font-size: clamp(1.6rem, 3vw, 2.4rem);
+    line-height: 1.2;
+  }
+  .missions {
+    margin: var(--space-2) 0 0;
+    padding-left: 1.2rem;
+    display: grid;
+    gap: var(--space-2);
+    color: var(--color-muted);
+  }
+
+  .divisions {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    border-top: 1px solid var(--color-text);
+  }
+  .divisions li {
+    padding: var(--space-3) var(--space-3) var(--space-4) 0;
+  }
+  .num {
+    font-size: 0.75rem;
+    letter-spacing: 0.18em;
+    color: var(--color-muted);
+  }
+  .divisions h3 {
+    margin: var(--space-2) 0 var(--space-1);
+    font-size: 1.8rem;
+  }
+  .divisions p {
+    color: var(--color-muted);
+    font-size: 0.95rem;
+  }
+
+  .explore {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--color-line);
+  }
+  .explore a {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding-block: var(--space-3);
+    border-bottom: 1px solid var(--color-line);
+    transition: padding var(--duration) var(--ease);
+  }
+  .explore a:hover {
+    padding-left: var(--space-2);
+  }
+  .label {
+    font-family: var(--font-display);
+    font-size: clamp(2rem, 5vw, 3.6rem);
+  }
+  .desc {
+    color: var(--color-muted);
+    text-align: right;
+  }
+
+  @media (max-width: 900px) {
+    .divisions {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  @media (max-width: 760px) {
+    .vm {
+      grid-template-columns: 1fr;
+      gap: var(--space-4);
+    }
+    .divisions {
+      grid-template-columns: 1fr;
+    }
+    .explore a {
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+    .desc {
+      text-align: left;
+    }
   }
 </style>

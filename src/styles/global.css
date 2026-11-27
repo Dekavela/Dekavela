@@ -91,3 +91,33 @@ p {
     transition: none !important;
   }
 }
+
+/* ---------- Shared components (Phase 2) ---------- */
+.section {
+  padding-block: var(--space-5);
+}
+
+.btn {
+  display: inline-block;
+  padding: 0.95rem 1.8rem;
+  border: 1px solid var(--color-text);
+  background: var(--color-text);
+  color: var(--color-bg);
+  font-size: 0.78rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  transition: background var(--duration) var(--ease),
+    color var(--duration) var(--ease);
+}
+.btn:hover {
+  background: transparent;
+  color: var(--color-text);
+}
+.btn--ghost {
+  background: transparent;
+  color: var(--color-text);
+}
+.btn--ghost:hover {
+  background: var(--color-text);
+  color: var(--color-bg);
+}
