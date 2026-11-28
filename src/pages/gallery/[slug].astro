@@ -7,6 +7,8 @@ import { url } from '../../lib/url';
 import { formatDate } from '../../lib/format';
 import { getAllPosts, getRelatedPosts } from '../../lib/data/posts';
 import { getEventBySlug } from '../../lib/data/events';
+import LikeButton from '../../components/LikeButton.astro';
+import ShareButton from '../../components/ShareButton.astro';
 
 export function getStaticPaths() {
   return getAllPosts().map((post) => ({
@@ -23,7 +25,7 @@ const related = getRelatedPosts(post, 4);
 const ratio = post.width && post.height ? `${post.width} / ${post.height}` : '4 / 5';
 ---
 
-<BaseLayout title={`${post.title} — Dekavela`} description={post.description[0]}>
+<BaseLayout title={`${post.title} — Dekavela`} description={post.description[0]} image={post.image}>
   <article class="container post">
     <a class="back" href={url('gallery/')}>← Back to gallery</a>
 
@@ -76,7 +78,10 @@ const ratio = post.width && post.height ? `${post.width} / ${post.height}` : '4 
           </a>
         )}
 
-        <!-- Share and Like buttons arrive in Phase 5. -->
+        <div class="actions">
+          <LikeButton slug={post.slug} />
+          <ShareButton title={post.title} text={`${post.title} by ${post.author}`} />
+        </div>
       </div>
     </div>
   </article>
@@ -191,6 +196,14 @@ const ratio = post.width && post.height ? `${post.width} / ${post.height}` : '4 
   .related h2 {
     font-size: clamp(2rem, 4vw, 3rem);
     margin-bottom: var(--space-3);
+  }
+
+    .actions {
+    margin-top: var(--space-3);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
   }
 
   @media (max-width: 900px) {

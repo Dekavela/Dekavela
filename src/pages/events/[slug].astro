@@ -8,6 +8,7 @@ import { formatDateRange, formatTimeRange } from '../../lib/format';
 import { getAllEvents } from '../../lib/data/events';
 import PostCard from '../../components/PostCard.astro';
 import { getPostsByEvent } from '../../lib/data/posts';
+import ShareButton from '../../components/ShareButton.astro';
 
 export function getStaticPaths() {
   return getAllEvents().map((event) => ({
@@ -27,13 +28,16 @@ const backLabel =
   event.status === 'completed' ? 'Back to archive' : 'Back to events';
 ---
 
-<BaseLayout title={`${event.title} — Dekavela`} description={event.summary}>
+<BaseLayout title={`${event.title} — Dekavela`} description={event.summary} image={event.cover}>
   <article>
     <header class="head container">
       <a class="back" href={backHref}>← {backLabel}</a>
       <div class="badge"><StatusBadge status={event.status} /></div>
       <h1>{event.title}</h1>
       <p class="lead">{event.summary}</p>
+            <div class="share-row">
+        <ShareButton title={event.title} text={event.summary} />
+      </div>
     </header>
 
     <div class="container">
@@ -210,7 +214,11 @@ const backLabel =
     font-size: clamp(2rem, 4vw, 3rem);
     margin-bottom: var(--space-3);
   }
-  
+
+    .share-row {
+    margin-top: var(--space-3);
+  }
+
   @media (max-width: 760px) {
     .body {
       grid-template-columns: 1fr;

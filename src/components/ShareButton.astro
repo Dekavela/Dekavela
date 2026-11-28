@@ -1,0 +1,108 @@
+---
+// src/components/ShareButton.astro
+interface Props {
+  title: string;
+  text?: string;
+}
+const { title, text = '' } = Astro.props;
+---
+
+<div class="share" data-share data-title={title} data-text={text}>
+  <button type="button" class="icon-btn" data-share-btn>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
+      <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+      <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+    </svg>
+    <span>Share</span>
+  </button>
+  <a class="wa" data-share-wa target="_blank" rel="noopener" hidden>WhatsApp</a>
+  <span class="status" role="status" aria-live="polite" data-share-status></span>
+</div>
+
+<style>
+  .share {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .wa {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: 0.78rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--color-text);
+  }
+  .status {
+    font-size: 0.85rem;
+    color: var(--color-muted);
+  }
+</style>
+
+<script>
+  async function copyText(text: string) {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    // Fallback for non-secure contexts (e.g. testing on your phone over http://192.168...)
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.append(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    if (!ok) throw new Error('copy failed');
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-share]').forEach((root) => {
+    const btn = root.querySelector<HTMLButtonElement>('[data-share-btn]');
+    const wa = root.querySelector<HTMLAnchorElement>('[data-share-wa]');
+    const status = root.querySelector<HTMLElement>('[data-share-status]');
+    if (!btn || !wa || !status) return;
+
+    const title = root.dataset.title || document.title;
+    const text = root.dataset.text || '';
+    // The page you're on, without ?query or #hash.
+    const link = () => location.origin + location.pathname;
+    const canShare = typeof navigator.share === 'function';
+
+    // Where the Web Share API doesn't exist (most desktops), offer WhatsApp as well as Copy.
+    if (!canShare) {
+      wa.hidden = false;
+      wa.href = `https://wa.me/?text=${encodeURIComponent(`${title} ${link()}`)}`;
+    }
+
+    let timer: number | undefined;
+    const say = (msg: string) => {
+      status.textContent = msg;
+      clearTimeout(timer);
+      timer = window.setTimeout(() => (status.textContent = ''), 3500);
+    };
+
+    btn.addEventListener('click', async () => {
+      if (canShare) {
+        try {
+          await navigator.share({ title, text, url: link() });
+          return;
+        } catch (err) {
+          if ((err as DOMException).name === 'AbortError') return; // user closed the sheet
+          // any other failure: fall through to copying the link
+        }
+      }
+      try {
+        await copyText(link());
+        say('Link copied');
+      } catch {
+        say('Could not copy. Copy the address from your browser.');
+      }
+    });
+  });
+</script>

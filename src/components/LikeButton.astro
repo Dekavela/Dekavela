@@ -1,0 +1,101 @@
+---
+// src/components/LikeButton.astro
+interface Props {
+  slug: string;
+}
+const { slug } = Astro.props;
+---
+
+<div class="like" data-like data-slug={slug} hidden>
+  <button type="button" class="icon-btn" data-like-btn aria-pressed="false" disabled>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+    </svg>
+    <span data-like-count>–</span>
+    <span class="sr-only">likes. Press to like or unlike this work.</span>
+  </button>
+  <span class="msg" role="status" aria-live="polite" data-like-msg></span>
+</div>
+
+<style>
+  .like {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .icon-btn.liked {
+    background: var(--color-text);
+    color: var(--color-bg);
+  }
+  .icon-btn.liked svg {
+    fill: currentColor;
+  }
+  .msg {
+    font-size: 0.85rem;
+    color: var(--color-muted);
+  }
+</style>
+
+<script>
+  import { likesAvailable, fetchLikeState, toggleLike, type LikeState } from '../lib/likes';
+
+  function init(root: HTMLElement) {
+    const slug = root.dataset.slug;
+    const btn = root.querySelector<HTMLButtonElement>('[data-like-btn]');
+    const countEl = root.querySelector<HTMLElement>('[data-like-count]');
+    const msgEl = root.querySelector<HTMLElement>('[data-like-msg]');
+    if (!slug || !btn || !countEl || !msgEl || !likesAvailable) return; // stays hidden
+
+    root.hidden = false;
+
+    let state: LikeState = { liked: false, like_count: 0 };
+    let ready = false;
+    let busy = false;
+
+    const render = () => {
+      countEl.textContent = ready ? String(state.like_count) : '–';
+      btn.classList.toggle('liked', state.liked);
+      btn.setAttribute('aria-pressed', String(state.liked));
+      btn.disabled = !ready || busy;
+    };
+    render();
+
+    fetchLikeState(slug)
+      .then((s) => {
+        state = s;
+        ready = true;
+        render();
+      })
+      .catch(() => {
+        msgEl.textContent = 'Likes are unavailable right now.';
+      });
+
+    btn.addEventListener('click', async () => {
+      if (!ready || busy) return;
+      busy = true;
+      const previous = state;
+      // Optimistic update, rolled back if the server says no.
+      state = {
+        liked: !previous.liked,
+        like_count: Math.max(0, previous.like_count + (previous.liked ? -1 : 1)),
+      };
+      msgEl.textContent = '';
+      render();
+      try {
+        state = await toggleLike(slug);
+      } catch (err) {
+        state = previous;
+        const rateLimited = (err as { message?: string })?.message === 'rate_limited';
+        msgEl.textContent = rateLimited
+          ? 'Too many likes. Please try again later.'
+          : 'Could not save your like. Please try again.';
+      }
+      busy = false;
+      render();
+    });
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-like]').forEach(init);
+</script>

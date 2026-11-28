@@ -229,3 +229,40 @@ select,
 textarea {
   font-size: max(1rem, 16px);      /* iOS zooms into inputs smaller than 16px */
 }
+
+/* ---------- Interaction (Phase 5) ---------- */
+[hidden] {
+  display: none !important;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  padding: 0 1.1rem;
+  border: 1px solid var(--color-text);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.78rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background var(--duration) var(--ease),
+    color var(--duration) var(--ease);
+}
+.icon-btn svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+@media (hover: hover) {
+  .icon-btn:hover:not(:disabled) {
+    background: var(--color-text);
+    color: var(--color-bg);
+  }
+}
+.icon-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
