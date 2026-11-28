@@ -32,6 +32,14 @@ const isActive = (href: string) => path.startsWith(url(href));
             </a>
           </li>
         ))}
+        <li
+          data-auth-item
+          data-href-login={url('login/')}
+          data-href-account={url('account/')}
+          hidden
+        >
+          <a href={url('login/')}>Sign in</a>
+        </li>
       </ul>
     </nav>
   </div>
@@ -119,6 +127,10 @@ const isActive = (href: string) => path.startsWith(url(href));
 </style>
 
 <script>
+  import { authAvailable, getSession } from '../lib/auth';
+  import { supabase } from '../lib/supabase/client';
+
+  // Mobile menu
   const toggle = document.querySelector<HTMLButtonElement>('.menu-toggle');
   const nav = document.getElementById('primary-nav');
 
@@ -126,4 +138,20 @@ const isActive = (href: string) => path.startsWith(url(href));
     const open = nav?.classList.toggle('open') ?? false;
     toggle.setAttribute('aria-expanded', String(open));
   });
+
+  // "Sign in" / "Account" link
+  const item = document.querySelector<HTMLElement>('[data-auth-item]');
+  const link = item?.querySelector<HTMLAnchorElement>('a');
+
+  function paint(signedIn: boolean) {
+    if (!item || !link) return;
+    link.href = (signedIn ? item.dataset.hrefAccount : item.dataset.hrefLogin) ?? '#';
+    link.textContent = signedIn ? 'Account' : 'Sign in';
+    item.hidden = false;
+  }
+
+  if (item && authAvailable) {
+    getSession().then((s) => paint(!!s));
+    supabase?.auth.onAuthStateChange((_event, s) => paint(!!s));
+  }
 </script>

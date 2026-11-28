@@ -1,0 +1,77 @@
+---
+// src/pages/forgot-password/index.astro
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import { url } from '../../lib/url';
+---
+
+<BaseLayout title="Reset password — Dekavela" noindex>
+  <PageHeader
+    eyebrow="Account"
+    title="Reset password"
+    lead="Enter your email and we will send you a link to choose a new password."
+  />
+
+  <section class="container">
+    <div class="auth">
+      <p id="unavailable" class="empty" hidden>Accounts are not available right now.</p>
+
+      <form id="forgot-form" class="form" novalidate>
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" type="email" autocomplete="email" inputmode="email" required />
+        </div>
+        <div>
+          <button class="btn" type="submit" id="submit">Send reset link</button>
+        </div>
+      </form>
+
+      <p id="msg" class="form-msg" role="status" aria-live="polite"></p>
+
+      <p class="form-links">
+        <a href={url('login/')}>Back to sign in</a>
+      </p>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  import { supabase } from '../../lib/supabase/client';
+  import { authAvailable, friendlyError, pageUrl, showMessage } from '../../lib/auth';
+
+  const form = document.getElementById('forgot-form') as HTMLFormElement;
+  const unavailable = document.getElementById('unavailable') as HTMLElement;
+  const msg = document.getElementById('msg') as HTMLElement;
+  const submit = document.getElementById('submit') as HTMLButtonElement;
+  const emailEl = document.getElementById('email') as HTMLInputElement;
+
+  const client = supabase;
+
+  if (!authAvailable || !client) {
+    form.hidden = true;
+    unavailable.hidden = false;
+  } else {
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const email = emailEl.value.trim();
+      if (!email) return showMessage(msg, 'Please enter your email.', 'error');
+
+      submit.disabled = true;
+      showMessage(msg, 'Sending…');
+      const { error } = await client.auth.resetPasswordForEmail(email, {
+        redirectTo: pageUrl('reset-password/'),
+      });
+      submit.disabled = false;
+
+      // Rate-limit and similar errors are shown. "No such account" is never revealed.
+      if (error) return showMessage(msg, friendlyError(error), 'error');
+
+      form.hidden = true;
+      showMessage(
+        msg,
+        'If an account exists for that email, a reset link is on its way. It can take a few minutes.',
+        'ok'
+      );
+    });
+  }
+</script>

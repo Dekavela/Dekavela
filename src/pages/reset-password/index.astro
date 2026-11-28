@@ -1,0 +1,95 @@
+---
+// src/pages/reset-password/index.astro
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import { url } from '../../lib/url';
+---
+
+<BaseLayout title="New password — Dekavela" noindex>
+  <PageHeader eyebrow="Account" title="Choose a new password" />
+
+  <section class="container">
+    <div class="auth">
+      <p id="msg" class="form-msg" role="status" aria-live="polite">Checking your link…</p>
+
+      <form id="reset-form" class="form" novalidate hidden>
+        <div class="field">
+          <label for="password">New password</label>
+          <input id="password" type="password" autocomplete="new-password" required />
+          <span class="hint">At least 8 characters.</span>
+        </div>
+        <div class="field">
+          <label for="confirm">Repeat new password</label>
+          <input id="confirm" type="password" autocomplete="new-password" required />
+        </div>
+        <div>
+          <button class="btn" type="submit" id="submit">Save password</button>
+        </div>
+      </form>
+
+      <p class="form-links">
+        <a href={url('forgot-password/')}>Request a new link</a>
+        <a href={url('login/')}>Back to sign in</a>
+      </p>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  import { supabase } from '../../lib/supabase/client';
+  import { authAvailable, friendlyError, getSession, showMessage, MIN_PASSWORD } from '../../lib/auth';
+  import { url } from '../../lib/url';
+
+  const form = document.getElementById('reset-form') as HTMLFormElement;
+  const msg = document.getElementById('msg') as HTMLElement;
+  const submit = document.getElementById('submit') as HTMLButtonElement;
+  const passEl = document.getElementById('password') as HTMLInputElement;
+  const confirmEl = document.getElementById('confirm') as HTMLInputElement;
+
+  const client = supabase;
+
+  // Read this before Supabase tidies the address bar.
+  const cameFromRecoveryLink = location.hash.includes('type=recovery');
+
+  if (!authAvailable || !client) {
+    showMessage(msg, 'Accounts are not available right now.', 'error');
+  } else {
+    let ready = false;
+    const showForm = () => {
+      ready = true;
+      showMessage(msg, '');
+      form.hidden = false;
+    };
+
+    client.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') showForm();
+    });
+
+    // If the event never arrives, decide whether the link was valid.
+    setTimeout(async () => {
+      if (ready) return;
+      if (cameFromRecoveryLink && (await getSession())) showForm();
+      else showMessage(msg, 'This link is invalid or has expired. Please request a new one.', 'error');
+    }, 4000);
+
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const password = passEl.value;
+      if (password.length < MIN_PASSWORD)
+        return showMessage(msg, `Your password needs at least ${MIN_PASSWORD} characters.`, 'error');
+      if (password !== confirmEl.value)
+        return showMessage(msg, 'The two passwords do not match.', 'error');
+
+      submit.disabled = true;
+      showMessage(msg, 'Saving…');
+      const { error } = await client.auth.updateUser({ password });
+      submit.disabled = false;
+
+      if (error) return showMessage(msg, friendlyError(error), 'error');
+
+      form.hidden = true;
+      showMessage(msg, 'Password updated. Taking you to your account…', 'ok');
+      setTimeout(() => location.replace(url('account/')), 1500);
+    });
+  }
+</script>

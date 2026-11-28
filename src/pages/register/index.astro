@@ -1,0 +1,112 @@
+---
+// src/pages/register/index.astro
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import { url } from '../../lib/url';
+---
+
+<BaseLayout title="Create account — Dekavela" noindex>
+  <PageHeader
+    eyebrow="Account"
+    title="Create account"
+    lead="Optional. You can browse the whole site without one."
+  />
+
+  <section class="container">
+    <div class="auth">
+      <p id="unavailable" class="empty" hidden>Accounts are not available right now.</p>
+
+      <form id="register-form" class="form" novalidate>
+        <div class="field">
+          <label for="name">Display name</label>
+          <input id="name" type="text" autocomplete="name" maxlength="60" required />
+        </div>
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" type="email" autocomplete="email" inputmode="email" required />
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" type="password" autocomplete="new-password" required />
+          <span class="hint">At least 8 characters.</span>
+        </div>
+        <div>
+          <button class="btn" type="submit" id="submit">Create account</button>
+        </div>
+      </form>
+
+      <p id="msg" class="form-msg" role="status" aria-live="polite"></p>
+
+      <p class="form-links">
+        <a href={url('login/')}>I already have an account</a>
+      </p>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  import { supabase } from '../../lib/supabase/client';
+  import {
+    authAvailable, friendlyError, pageUrl, redirectIfSignedIn, showMessage, MIN_PASSWORD,
+  } from '../../lib/auth';
+  import { url } from '../../lib/url';
+
+  const form = document.getElementById('register-form') as HTMLFormElement;
+  const unavailable = document.getElementById('unavailable') as HTMLElement;
+  const msg = document.getElementById('msg') as HTMLElement;
+  const submit = document.getElementById('submit') as HTMLButtonElement;
+  const nameEl = document.getElementById('name') as HTMLInputElement;
+  const emailEl = document.getElementById('email') as HTMLInputElement;
+  const passEl = document.getElementById('password') as HTMLInputElement;
+
+  const client = supabase;
+
+  if (!authAvailable || !client) {
+    form.hidden = true;
+    unavailable.hidden = false;
+  } else {
+    redirectIfSignedIn();
+
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const name = nameEl.value.trim();
+      const email = emailEl.value.trim();
+      const password = passEl.value;
+
+      if (!name || name.length > 60)
+        return showMessage(msg, 'Please enter a display name (up to 60 characters).', 'error');
+      if (!email) return showMessage(msg, 'Please enter your email.', 'error');
+      if (password.length < MIN_PASSWORD)
+        return showMessage(msg, `Your password needs at least ${MIN_PASSWORD} characters.`, 'error');
+
+      submit.disabled = true;
+      showMessage(msg, 'Creating your account…');
+
+      const { data, error } = await client.auth.signUp({
+        email,
+        password,
+        options: {
+          data: { display_name: name },
+          emailRedirectTo: pageUrl('login/'),
+        },
+      });
+      submit.disabled = false;
+
+      if (error) return showMessage(msg, friendlyError(error), 'error');
+
+      // Email confirmation off: Supabase signs us in straight away.
+      if (data.session) {
+        location.replace(url('account/'));
+        return;
+      }
+
+      form.reset();
+      form.hidden = true;
+      showMessage(
+        msg,
+        'Almost done. If this address can be registered, we have sent a confirmation link. Open it, then sign in.',
+        'ok'
+      );
+    });
+  }
+</script>

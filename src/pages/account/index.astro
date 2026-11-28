@@ -1,0 +1,256 @@
+---
+// src/pages/account/index.astro
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+---
+
+<BaseLayout title="Account — Dekavela" noindex>
+  <PageHeader eyebrow="Account" title="Your profile" />
+
+  <section class="container">
+    <div class="auth">
+      <p id="loading" class="form-msg">Loading…</p>
+      <p id="unavailable" class="empty" hidden>Accounts are not available right now.</p>
+      <p id="load-error" class="form-msg" role="status"></p>
+
+      <div id="account" hidden>
+        <!-- Photo -->
+        <div class="avatar-row">
+          <div class="avatar-box">
+            <img id="avatar-img" alt="Your profile photo" width="96" height="96" hidden />
+            <span id="avatar-initials" aria-hidden="true"></span>
+          </div>
+          <div class="avatar-actions">
+            <button class="btn btn--ghost" type="button" id="avatar-btn">Change photo</button>
+            <button class="btn btn--ghost" type="button" id="avatar-remove" hidden>Remove</button>
+            <input id="avatar-file" type="file" accept="image/*" hidden />
+          </div>
+        </div>
+        <p id="avatar-msg" class="form-msg" role="status" aria-live="polite"></p>
+
+        <!-- Name -->
+        <form id="name-form" class="form" novalidate>
+          <div class="field">
+            <label for="display-name">Display name</label>
+            <input id="display-name" type="text" maxlength="60" autocomplete="name" required />
+          </div>
+          <div>
+            <button class="btn" type="submit" id="name-save">Save</button>
+          </div>
+        </form>
+        <p id="name-msg" class="form-msg" role="status" aria-live="polite"></p>
+
+        <!-- Facts -->
+        <dl class="facts">
+          <div><dt>Email</dt><dd id="email"></dd></div>
+          <div><dt>Role</dt><dd id="role"></dd></div>
+        </dl>
+
+        <div class="bottom">
+          <button class="btn btn--ghost" type="button" id="signout">Sign out</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .avatar-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+  .avatar-box {
+    width: 6rem;
+    height: 6rem;
+    border: 1px solid var(--color-text);
+    border-radius: 50%;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    background: var(--color-surface);
+    font-family: var(--font-display);
+    font-size: 2rem;
+  }
+  .avatar-box img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .avatar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+  .facts {
+    margin: var(--space-4) 0 0;
+    display: grid;
+    gap: var(--space-3);
+  }
+  dt {
+    font-size: 0.75rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  dd {
+    margin: 0.3rem 0 0;
+    font-family: var(--font-display);
+    font-size: 1.4rem;
+    overflow-wrap: anywhere;
+  }
+  .bottom {
+    margin-top: var(--space-4);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-line);
+  }
+</style>
+
+<script>
+  import { authAvailable, getSession, signOut, showMessage } from '../../lib/auth';
+  import {
+    getMyProfile, updateDisplayName, uploadAvatar, removeAvatar, type Profile,
+  } from '../../lib/profile';
+  import { url } from '../../lib/url';
+
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+  const initialsOf = (text: string) =>
+    text.trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '?';
+
+  const avatarError = (err: unknown) => {
+    switch ((err as Error)?.message) {
+      case 'not_image': return 'Please choose an image file.';
+      case 'too_large': return 'That image is too large (10 MB maximum).';
+      case 'unsupported': return 'That image format is not supported. Try a JPG or PNG.';
+      default: return 'Could not update your photo. Please try again.';
+    }
+  };
+
+  async function main() {
+    const loading = $('loading');
+    const unavailable = $('unavailable');
+
+    if (!authAvailable) {
+      loading.hidden = true;
+      unavailable.hidden = false;
+      return;
+    }
+
+    const session = await getSession();
+    if (!session) {
+      location.replace(url('login/'));
+      return;
+    }
+
+    const userId = session.user.id;
+    const email = session.user.email ?? '';
+
+    let loaded: Profile | null = null;
+    try {
+      loaded = await getMyProfile(userId);
+    } catch {
+      /* handled below */
+    }
+    loading.hidden = true;
+
+    if (!loaded) {
+      showMessage($('load-error'), 'Could not load your profile. Please reload the page.', 'error');
+      return;
+    }
+
+    let profile: Profile = loaded;
+    $('account').hidden = false;
+
+    const img = $<HTMLImageElement>('avatar-img');
+    const initials = $('avatar-initials');
+    const removeBtn = $<HTMLButtonElement>('avatar-remove');
+    const nameInput = $<HTMLInputElement>('display-name');
+
+    const render = () => {
+      nameInput.value = profile.display_name;
+      $('email').textContent = email;
+      $('role').textContent = profile.role;
+      initials.textContent = initialsOf(profile.display_name || email);
+      if (profile.avatar_url) {
+        img.src = profile.avatar_url;
+        img.hidden = false;
+        initials.hidden = true;
+      } else {
+        img.hidden = true;
+        initials.hidden = false;
+      }
+      removeBtn.hidden = !profile.avatar_url;
+    };
+    render();
+
+    // ----- Display name -----
+    const nameMsg = $('name-msg');
+    $<HTMLFormElement>('name-form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const name = nameInput.value.trim();
+      if (!name || name.length > 60)
+        return showMessage(nameMsg, 'Please enter a name (up to 60 characters).', 'error');
+
+      const btn = $<HTMLButtonElement>('name-save');
+      btn.disabled = true;
+      showMessage(nameMsg, 'Saving…');
+      try {
+        await updateDisplayName(userId, name);
+        profile = { ...profile, display_name: name };
+        render();
+        showMessage(nameMsg, 'Saved.', 'ok');
+      } catch {
+        showMessage(nameMsg, 'Could not save. Please try again.', 'error');
+      }
+      btn.disabled = false;
+    });
+
+    // ----- Photo -----
+    const avatarMsg = $('avatar-msg');
+    const fileInput = $<HTMLInputElement>('avatar-file');
+    const avatarBtn = $<HTMLButtonElement>('avatar-btn');
+
+    avatarBtn.addEventListener('click', () => fileInput.click());
+
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files?.[0];
+      fileInput.value = ''; // lets the same file be chosen again later
+      if (!file) return;
+
+      avatarBtn.disabled = true;
+      showMessage(avatarMsg, 'Uploading…');
+      try {
+        const newUrl = await uploadAvatar(userId, file);
+        profile = { ...profile, avatar_url: newUrl };
+        render();
+        showMessage(avatarMsg, 'Photo updated.', 'ok');
+      } catch (err) {
+        showMessage(avatarMsg, avatarError(err), 'error');
+      }
+      avatarBtn.disabled = false;
+    });
+
+    removeBtn.addEventListener('click', async () => {
+      removeBtn.disabled = true;
+      try {
+        await removeAvatar(userId);
+        profile = { ...profile, avatar_url: null };
+        render();
+        showMessage(avatarMsg, 'Photo removed.', 'ok');
+      } catch (err) {
+        showMessage(avatarMsg, avatarError(err), 'error');
+      }
+      removeBtn.disabled = false;
+    });
+
+    // ----- Sign out -----
+    $('signout').addEventListener('click', async () => {
+      await signOut();
+      location.href = url();
+    });
+  }
+
+  main();
+</script>

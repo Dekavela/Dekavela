@@ -266,3 +266,70 @@ textarea {
   opacity: 0.5;
   cursor: default;
 }
+
+/* ---------- Forms & accounts (Phase 6) ---------- */
+.auth {
+  max-width: 30rem;
+  padding-block: var(--space-4) var(--space-5);
+}
+.form {
+  display: grid;
+  gap: var(--space-3);
+}
+.field {
+  display: grid;
+  gap: 0.4rem;
+}
+.field label {
+  font-size: 0.75rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+.field input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--color-line);
+  border-radius: 0;
+  background: var(--color-surface);
+  color: inherit;
+  font-family: inherit;
+  appearance: none;
+}
+.field input:focus-visible {
+  outline: none;
+  border-color: var(--color-text);
+}
+.field .hint {
+  font-size: 0.8rem;
+  color: var(--color-muted);
+}
+.form-msg {
+  min-height: 1.6em;
+  margin-top: var(--space-2);
+  font-size: 0.9rem;
+  color: var(--color-muted);
+}
+.form-msg.error { color: #9b2c2c; }
+.form-msg.ok { color: #2f6b3f; }
+.form-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin-top: var(--space-3);
+  font-size: 0.9rem;
+}
+.form-links a {
+  display: inline-block;
+  padding-block: 0.35rem;
+  border-bottom: 1px solid var(--color-text);
+}
+button.btn {
+  font-family: inherit;
+  cursor: pointer;
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

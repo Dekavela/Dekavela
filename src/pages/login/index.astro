@@ -1,0 +1,84 @@
+---
+// src/pages/login/index.astro
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import { url } from '../../lib/url';
+---
+
+<BaseLayout title="Sign in — Dekavela" noindex>
+  <PageHeader eyebrow="Account" title="Sign in" />
+
+  <section class="container">
+    <div class="auth">
+      <p id="unavailable" class="empty" hidden>Accounts are not available right now.</p>
+
+      <form id="login-form" class="form" novalidate>
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" type="email" autocomplete="email" inputmode="email" required />
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" type="password" autocomplete="current-password" required />
+        </div>
+        <div>
+          <button class="btn" type="submit" id="submit">Sign in</button>
+        </div>
+      </form>
+
+      <p id="msg" class="form-msg" role="status" aria-live="polite"></p>
+
+      <p class="form-links">
+        <a href={url('forgot-password/')}>Forgot password?</a>
+        <a href={url('register/')}>Create an account</a>
+      </p>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  import { supabase } from '../../lib/supabase/client';
+  import { authAvailable, friendlyError, showMessage } from '../../lib/auth';
+  import { url } from '../../lib/url';
+
+  const form = document.getElementById('login-form') as HTMLFormElement;
+  const unavailable = document.getElementById('unavailable') as HTMLElement;
+  const msg = document.getElementById('msg') as HTMLElement;
+  const submit = document.getElementById('submit') as HTMLButtonElement;
+  const emailEl = document.getElementById('email') as HTMLInputElement;
+  const passEl = document.getElementById('password') as HTMLInputElement;
+
+  const client = supabase;
+
+  if (!authAvailable || !client) {
+    form.hidden = true;
+    unavailable.hidden = false;
+  } else {
+    const goToAccount = () => location.replace(url('account/'));
+
+    // Covers two cases: already signed in, and arriving from the email confirmation link.
+    client.auth.onAuthStateChange((_event, session) => {
+      if (session) goToAccount();
+    });
+
+    // A confirmation link that expired comes back with an error in the address.
+    if (new URLSearchParams(location.hash.slice(1)).has('error_description')) {
+      showMessage(msg, 'That link is invalid or has expired. Please sign in or request a new one.', 'error');
+    }
+
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const email = emailEl.value.trim();
+      const password = passEl.value;
+      if (!email || !password) return showMessage(msg, 'Please enter your email and password.', 'error');
+
+      submit.disabled = true;
+      showMessage(msg, 'Signing in…');
+      const { error } = await client.auth.signInWithPassword({ email, password });
+      submit.disabled = false;
+
+      if (error) return showMessage(msg, friendlyError(error), 'error');
+      goToAccount();
+    });
+  }
+</script>
