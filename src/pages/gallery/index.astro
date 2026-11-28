@@ -1,0 +1,22 @@
+---
+// src/pages/gallery/index.astro
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import GalleryListing from '../../components/GalleryListing.astro';
+import { getAllPosts } from '../../lib/data/posts';
+
+const posts = getAllPosts();
+---
+
+<BaseLayout
+  title="Gallery — Dekavela"
+  description="Posters, photography, illustration and design work by Dekavela."
+>
+  <GalleryListing
+    posts={posts}
+    page={1}
+    basePath="gallery/"
+    eyebrow="Gallery"
+    title="Creative work"
+    lead="Posters, photography, branding and more, made by our members."
+  />
+</BaseLayout>

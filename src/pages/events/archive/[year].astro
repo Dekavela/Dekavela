@@ -1,0 +1,70 @@
+---
+// src/pages/events/archive/[year].astro
+import type { InferGetStaticPropsType } from 'astro';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import PageHeader from '../../../components/PageHeader.astro';
+import EventCard from '../../../components/EventCard.astro';
+import { url } from '../../../lib/url';
+import { getArchiveYears, getCompletedByYear } from '../../../lib/data/events';
+
+export function getStaticPaths() {
+  const years = getArchiveYears();
+  return years.map(({ year }) => ({
+    params: { year: String(year) },
+    props: { year, events: getCompletedByYear(year), years },
+  }));
+}
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+const { year, events, years } = Astro.props as Props;
+---
+
+<BaseLayout
+  title={`Events ${year} — Dekavela`}
+  description={`All Dekavela events from ${year}.`}
+>
+  <PageHeader eyebrow="Archive" title={String(year)} />
+
+  <section class="section container">
+    <nav class="chips" aria-label="Archive years">
+      <a href={url('events/archive/')}>All years</a>
+      {years.map((y) => (
+        <a
+          href={url(`events/archive/${y.year}/`)}
+          aria-current={y.year === year ? 'page' : undefined}
+        >
+          {y.year}
+        </a>
+      ))}
+    </nav>
+
+    <div class="card-grid">
+      {events.map((e) => <EventCard event={e} />)}
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    margin-bottom: var(--space-4);
+  }
+  .chips a {
+    padding: 0.45rem 1rem;
+    border: 1px solid var(--color-line);
+    font-size: 0.8rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    transition: border-color var(--duration) var(--ease);
+  }
+  .chips a:hover,
+  .chips a[aria-current='page'] {
+    border-color: var(--color-text);
+  }
+  .chips a[aria-current='page'] {
+    background: var(--color-text);
+    color: var(--color-bg);
+  }
+</style>

@@ -1,0 +1,55 @@
+---
+// src/components/Pagination.astro
+import { url } from '../lib/url';
+
+interface Props {
+  page: number;
+  totalPages: number;
+  basePath: string; // e.g. 'gallery/' or 'gallery/category/poster/'
+}
+const { page, totalPages, basePath } = Astro.props;
+
+const href = (n: number) => url(n === 1 ? basePath : `${basePath}page/${n}/`);
+---
+
+{totalPages > 1 && (
+  <nav class="pager" aria-label="Pagination">
+    {page > 1 ? (
+      <a class="btn btn--ghost" href={href(page - 1)} rel="prev">← Prev</a>
+    ) : (
+      <span class="btn btn--ghost off" aria-disabled="true">← Prev</span>
+    )}
+    <p>Page {page} of {totalPages}</p>
+    {page < totalPages ? (
+      <a class="btn btn--ghost" href={href(page + 1)} rel="next">Next →</a>
+    ) : (
+      <span class="btn btn--ghost off" aria-disabled="true">Next →</span>
+    )}
+  </nav>
+)}
+
+<style>
+  .pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-top: var(--space-5);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-line);
+  }
+  .pager p {
+    font-size: 0.85rem;
+    color: var(--color-muted);
+    text-align: center;
+  }
+  .off {
+    opacity: 0.35;
+    pointer-events: none;
+  }
+  @media (max-width: 760px) {
+    .pager :global(.btn) {
+      padding-inline: 1rem;
+    }
+  }
+</style>

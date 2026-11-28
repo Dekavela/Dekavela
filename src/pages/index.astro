@@ -4,6 +4,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import SectionHeading from '../components/SectionHeading.astro';
 import { url } from '../lib/url';
 import { organization as org } from '../data/organization';
+import PostCard from '../components/PostCard.astro';
+import { getRecentPosts } from '../lib/data/posts';
+const recentPosts = getRecentPosts(4);
 ---
 
 <BaseLayout title="Dekavela — DKV Organization">
@@ -51,6 +54,19 @@ import { organization as org } from '../data/organization';
     </ul>
   </section>
 
+    <!-- Recent work -->
+  <section class="section container">
+    <SectionHeading
+      eyebrow="Recent work"
+      title="From the studio"
+      href={url('gallery/')}
+      linkLabel="View gallery"
+    />
+    <div class="post-grid">
+      {recentPosts.map((p) => <PostCard post={p} />)}
+    </div>
+  </section>
+  
   <!-- Explore (links go live in later phases) -->
   <section class="section container">
     <SectionHeading eyebrow="Explore" title="Everything in one place" />

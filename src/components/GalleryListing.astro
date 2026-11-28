@@ -1,0 +1,73 @@
+---
+// src/components/GalleryListing.astro
+import PageHeader from './PageHeader.astro';
+import PostCard from './PostCard.astro';
+import Pagination from './Pagination.astro';
+import { url } from '../lib/url';
+import { getCategories, type DkvPost } from '../lib/data/posts';
+import { paginate } from '../lib/paginate';
+import { GALLERY_PAGE_SIZE } from '../lib/config';
+
+interface Props {
+  posts: DkvPost[];
+  page: number;
+  basePath: string;
+  title: string;
+  eyebrow?: string;
+  lead?: string;
+  activeCategory?: string;
+  tagLabel?: string;
+}
+
+const { posts, page, basePath, title, eyebrow, lead, activeCategory, tagLabel } = Astro.props;
+
+const { items, totalPages, page: current, total } = paginate(posts, page, GALLERY_PAGE_SIZE);
+const categories = getCategories().filter((c) => c.count > 0);
+const isAll = !activeCategory && !tagLabel;
+---
+
+<PageHeader eyebrow={eyebrow} title={title} lead={lead} />
+
+<section class="section container">
+  <nav class="filter-chips" aria-label="Categories">
+    <a href={url('gallery/')} aria-current={isAll ? 'page' : undefined}>All</a>
+    {categories.map((c) => (
+      <a
+        href={url(`gallery/category/${c.slug}/`)}
+        aria-current={activeCategory === c.slug ? 'page' : undefined}
+      >
+        {c.name}
+      </a>
+    ))}
+  </nav>
+
+  {tagLabel && (
+    <p class="tagline">
+      Tagged <strong>#{tagLabel}</strong> · <a href={url('gallery/')}>Clear</a>
+    </p>
+  )}
+
+  <p class="count eyebrow">{total} {total === 1 ? 'work' : 'works'}</p>
+
+  {items.length > 0 ? (
+    <div class="post-grid">
+      {items.map((p) => <PostCard post={p} />)}
+    </div>
+  ) : (
+    <p class="empty">Nothing here yet.</p>
+  )}
+
+  <Pagination page={current} totalPages={totalPages} basePath={basePath} />
+</section>
+
+<style>
+  .tagline {
+    margin-bottom: var(--space-2);
+  }
+  .tagline a {
+    border-bottom: 1px solid var(--color-text);
+  }
+  .count {
+    margin-bottom: var(--space-3);
+  }
+</style>

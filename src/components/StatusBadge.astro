@@ -1,0 +1,37 @@
+---
+// src/components/StatusBadge.astro
+import type { EventStatus } from '../lib/data/events';
+
+interface Props {
+  status: EventStatus;
+}
+const { status } = Astro.props;
+
+const labels: Record<EventStatus, string> = {
+  upcoming: 'Upcoming',
+  ongoing: 'Ongoing',
+  completed: 'Completed',
+};
+---
+
+<span class={`badge ${status}`}>{labels[status]}</span>
+
+<style>
+  .badge {
+    display: inline-block;
+    padding: 0.25rem 0.7rem;
+    border: 1px solid var(--color-text);
+    font-size: 0.7rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    background: var(--color-surface);
+  }
+  .ongoing {
+    background: var(--color-text);
+    color: var(--color-bg);
+  }
+  .completed {
+    border-color: var(--color-line);
+    color: var(--color-muted);
+  }
+</style>

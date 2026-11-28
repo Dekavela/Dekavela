@@ -16,6 +16,7 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   background: var(--color-bg);
@@ -120,4 +121,111 @@ p {
 .btn--ghost:hover {
   background: var(--color-text);
   color: var(--color-bg);
+}
+
+/* ---------- Event grid (Phase 3) ---------- */
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--space-4) var(--space-3);
+}
+
+.empty {
+  padding: var(--space-4);
+  border: 1px dashed var(--color-line);
+  color: var(--color-muted);
+}
+
+/* ---------- Gallery (Phase 4) ---------- */
+.post-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-4) var(--space-3);
+}
+@media (max-width: 1000px) {
+  .post-grid { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 760px) {
+  .post-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--space-3) var(--space-2);
+  }
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-bottom: var(--space-4);
+}
+.filter-chips a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.45rem 1rem;
+  border: 1px solid var(--color-line);
+  font-size: 0.8rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: border-color var(--duration) var(--ease);
+}
+.filter-chips a:hover,
+.filter-chips a[aria-current='page'] {
+  border-color: var(--color-text);
+}
+.filter-chips a[aria-current='page'] {
+  background: var(--color-text);
+  color: var(--color-bg);
+}
+/* On phones the chip row scrolls sideways instead of stacking into many lines. */
+@media (max-width: 760px) {
+  .filter-chips:not(.filter-chips--wrap) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-inline: calc(var(--gutter) * -1);
+    padding-inline: var(--gutter);
+    scrollbar-width: none;
+  }
+  .filter-chips:not(.filter-chips--wrap)::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- Mobile hardening ---------- */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  overflow-wrap: break-word;       /* long words or emails never force sideways scroll */
+}
+a,
+button {
+  touch-action: manipulation;      /* removes the double-tap-zoom delay */
+}
+.menu-toggle {
+  min-height: 44px;                /* comfortable thumb target */
+  min-width: 44px;
+}
+.site-footer li a {
+  display: inline-block;
+  padding-block: 0.35rem;
+  overflow-wrap: anywhere;
+}
+.mail {
+  overflow-wrap: anywhere;
+}
+input,
+select,
+textarea {
+  font-size: max(1rem, 16px);      /* iOS zooms into inputs smaller than 16px */
 }

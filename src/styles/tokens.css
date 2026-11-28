@@ -30,3 +30,12 @@
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --duration: 250ms;
 }
+
+/* Tighter vertical rhythm on phones */
+@media (max-width: 760px) {
+  :root {
+    --space-4: 2rem;
+    --space-5: 3rem;
+    --space-6: 4.5rem;
+  }
+}

@@ -1,0 +1,220 @@
+---
+// src/pages/events/[slug].astro
+import type { InferGetStaticPropsType } from 'astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import StatusBadge from '../../components/StatusBadge.astro';
+import { url } from '../../lib/url';
+import { formatDateRange, formatTimeRange } from '../../lib/format';
+import { getAllEvents } from '../../lib/data/events';
+import PostCard from '../../components/PostCard.astro';
+import { getPostsByEvent } from '../../lib/data/posts';
+
+export function getStaticPaths() {
+  return getAllEvents().map((event) => ({
+    params: { slug: event.slug },
+    props: { event },
+  }));
+}
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+const { event } = Astro.props as Props;
+
+const relatedPosts = getPostsByEvent(event.slug);
+
+const backHref =
+  event.status === 'completed' ? url('events/archive/') : url('events/');
+const backLabel =
+  event.status === 'completed' ? 'Back to archive' : 'Back to events';
+---
+
+<BaseLayout title={`${event.title} — Dekavela`} description={event.summary}>
+  <article>
+    <header class="head container">
+      <a class="back" href={backHref}>← {backLabel}</a>
+      <div class="badge"><StatusBadge status={event.status} /></div>
+      <h1>{event.title}</h1>
+      <p class="lead">{event.summary}</p>
+    </header>
+
+    <div class="container">
+      <div class="cover">
+        {event.cover ? (
+          <img src={url(event.cover)} alt={event.title} width="1600" height="900" />
+        ) : (
+          <div class="ph" aria-hidden="true"><span>{event.title.charAt(0)}</span></div>
+        )}
+      </div>
+    </div>
+
+    <div class="container body">
+      <dl class="meta">
+        <div>
+          <dt>Date</dt>
+          <dd>{formatDateRange(event.start, event.end)}</dd>
+        </div>
+        <div>
+          <dt>Time</dt>
+          <dd>{formatTimeRange(event.start, event.end)} WIB</dd>
+        </div>
+        <div>
+          <dt>Location</dt>
+          <dd>{event.location}</dd>
+        </div>
+        {event.organizers && event.organizers.length > 0 && (
+          <div>
+            <dt>Organizers</dt>
+            <dd>{event.organizers.join(', ')}</dd>
+          </div>
+        )}
+      </dl>
+
+      <div class="text">
+        {event.description.map((p) => <p>{p}</p>)}
+      </div>
+    </div>
+
+    {event.schedule && event.schedule.length > 0 && (
+      <section class="container schedule">
+        <h2>Schedule</h2>
+        <ol>
+          {event.schedule.map((s) => (
+            <li>
+              <span class="time">{s.time}</span>
+              <span>{s.title}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+    )}
+        {relatedPosts.length > 0 && (
+      <section class="container related">
+        <h2>Creative work from this event</h2>
+        <div class="post-grid">
+          {relatedPosts.map((p) => <PostCard post={p} />)}
+        </div>
+      </section>
+    )}
+  </article>
+</BaseLayout>
+
+<style>
+  .head {
+    padding-block: var(--space-4) var(--space-4);
+  }
+  .back {
+    font-size: 0.8rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  .back:hover {
+    color: var(--color-text);
+  }
+  .badge {
+    margin-top: var(--space-4);
+  }
+  h1 {
+    margin-top: var(--space-2);
+    font-size: clamp(2.8rem, 8vw, 6.5rem);
+    max-width: 16ch;
+  }
+  .lead {
+    margin-top: var(--space-3);
+    max-width: 52ch;
+    font-size: 1.2rem;
+    color: var(--color-muted);
+  }
+
+  .cover {
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    background: var(--color-line);
+  }
+  .cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .ph {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(135deg, #efede8, #e2dfd8);
+  }
+  .ph span {
+    font-family: var(--font-display);
+    font-size: clamp(8rem, 25vw, 18rem);
+    font-style: italic;
+    color: var(--color-muted);
+  }
+
+  .body {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: var(--space-5);
+    padding-block: var(--space-5);
+  }
+  .meta {
+    margin: 0;
+    display: grid;
+    gap: var(--space-3);
+    align-content: start;
+  }
+  dt {
+    font-size: 0.75rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  dd {
+    margin: 0.3rem 0 0;
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+  }
+  .text {
+    display: grid;
+    gap: var(--space-2);
+    max-width: 60ch;
+    font-size: 1.1rem;
+  }
+
+  .schedule {
+    padding-bottom: var(--space-4);
+  }
+  .schedule h2 {
+    font-size: clamp(2rem, 4vw, 3rem);
+    margin-bottom: var(--space-3);
+  }
+  .schedule ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--color-text);
+  }
+  .schedule li {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    padding-block: var(--space-2);
+    border-bottom: 1px solid var(--color-line);
+  }
+  .time {
+    font-family: var(--font-display);
+    font-size: 1.4rem;
+  }
+
+  .related {
+    padding-bottom: var(--space-4);
+  }
+  .related h2 {
+    font-size: clamp(2rem, 4vw, 3rem);
+    margin-bottom: var(--space-3);
+  }
+  
+  @media (max-width: 760px) {
+    .body {
+      grid-template-columns: 1fr;
+      gap: var(--space-4);
+    }
+  }
+</style>

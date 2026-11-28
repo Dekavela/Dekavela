@@ -1,0 +1,43 @@
+---
+// src/pages/gallery/category/[category]/[...page].astro
+import type { InferGetStaticPropsType } from 'astro';
+import BaseLayout from '../../../../layouts/BaseLayout.astro';
+import GalleryListing from '../../../../components/GalleryListing.astro';
+import { getCategories, getPostsByCategory } from '../../../../lib/data/posts';
+import { pageCount } from '../../../../lib/paginate';
+import { GALLERY_PAGE_SIZE } from '../../../../lib/config';
+
+export function getStaticPaths() {
+  return getCategories().flatMap((category) => {
+    const posts = getPostsByCategory(category.slug);
+    const total = pageCount(posts.length, GALLERY_PAGE_SIZE);
+    return Array.from({ length: total }, (_, i) => ({
+      params: {
+        category: category.slug,
+        page: i === 0 ? undefined : `page/${i + 1}`,
+      },
+      props: { category, posts },
+    }));
+  });
+}
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+const { category, posts } = Astro.props as Props;
+
+const page = Astro.params.page ? Number(Astro.params.page.split('/')[1]) : 1;
+---
+
+<BaseLayout
+  title={`${category.name} — Gallery — Dekavela`}
+  description={category.description}
+>
+  <GalleryListing
+    posts={posts}
+    page={page}
+    basePath={`gallery/category/${category.slug}/`}
+    eyebrow="Category"
+    title={category.name}
+    lead={category.description}
+    activeCategory={category.slug}
+  />
+</BaseLayout>

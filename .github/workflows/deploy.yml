@@ -4,11 +4,12 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
-  workflow_dispatch:        # allows manual "Run workflow" button
-  # Added in later phases:
+  workflow_dispatch:        # manual "Run workflow" button
+  schedule:
+    - cron: '0 17 * * *'    # 17:00 UTC = 00:00 WIB, so event statuses refresh daily
+  # Added later:
   #   repository_dispatch (rebuild when admin publishes content)
-  #   schedule (daily rebuild for event status updates)
-
+  
 permissions:
   contents: read
   pages: write

@@ -1,0 +1,203 @@
+---
+// src/pages/gallery/[slug].astro
+import type { InferGetStaticPropsType } from 'astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PostCard from '../../components/PostCard.astro';
+import { url } from '../../lib/url';
+import { formatDate } from '../../lib/format';
+import { getAllPosts, getRelatedPosts } from '../../lib/data/posts';
+import { getEventBySlug } from '../../lib/data/events';
+
+export function getStaticPaths() {
+  return getAllPosts().map((post) => ({
+    params: { slug: post.slug },
+    props: { post },
+  }));
+}
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+const { post } = Astro.props as Props;
+
+const event = post.eventSlug ? getEventBySlug(post.eventSlug) : undefined;
+const related = getRelatedPosts(post, 4);
+const ratio = post.width && post.height ? `${post.width} / ${post.height}` : '4 / 5';
+---
+
+<BaseLayout title={`${post.title} — Dekavela`} description={post.description[0]}>
+  <article class="container post">
+    <a class="back" href={url('gallery/')}>← Back to gallery</a>
+
+    <div class="layout">
+      <div class="art" style={`aspect-ratio: ${ratio}`}>
+        {post.image ? (
+          <img
+            src={url(post.image)}
+            alt={post.alt ?? post.title}
+            width={post.width}
+            height={post.height}
+          />
+        ) : (
+          <div class="ph" aria-hidden="true"><span>{post.title}</span></div>
+        )}
+      </div>
+
+      <div class="info">
+        <a class="eyebrow cat" href={url(`gallery/category/${post.category}/`)}>
+          {post.categoryName}
+        </a>
+        <h1>{post.title}</h1>
+
+        <div class="text">
+          {post.description.map((p) => <p>{p}</p>)}
+        </div>
+
+        <dl class="meta">
+          <div><dt>By</dt><dd>{post.author}</dd></div>
+          <div><dt>Published</dt><dd>{formatDate(post.date)}</dd></div>
+          {event && (
+            <div>
+              <dt>Made for</dt>
+              <dd><a class="line" href={url(`events/${event.slug}/`)}>{event.title}</a></dd>
+            </div>
+          )}
+        </dl>
+
+        {post.tagList.length > 0 && (
+          <ul class="tags">
+            {post.tagList.map((t) => (
+              <li><a href={url(`gallery/tag/${t.slug}/`)}>#{t.label}</a></li>
+            ))}
+          </ul>
+        )}
+
+        {post.download && (
+          <a class="btn btn--ghost dl" href={url(post.download)} download>
+            Download full resolution
+          </a>
+        )}
+
+        <!-- Share and Like buttons arrive in Phase 5. -->
+      </div>
+    </div>
+  </article>
+
+  {related.length > 0 && (
+    <section class="container related">
+      <h2>More like this</h2>
+      <div class="post-grid">
+        {related.map((p) => <PostCard post={p} />)}
+      </div>
+    </section>
+  )}
+</BaseLayout>
+
+<style>
+  .post {
+    padding-block: var(--space-4) var(--space-5);
+  }
+  .back {
+    font-size: 0.8rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  .back:hover { color: var(--color-text); }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 3fr 2fr;
+    gap: var(--space-5);
+    margin-top: var(--space-4);
+    align-items: start;
+  }
+  .art {
+    width: 100%;
+    background: var(--color-line);
+    overflow: hidden;
+  }
+  .art img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .ph {
+    height: 100%;
+    display: flex;
+    align-items: flex-end;
+    padding: var(--space-3);
+    background: linear-gradient(135deg, #efede8, #e2dfd8);
+  }
+  .ph span {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: clamp(2rem, 6vw, 4rem);
+    line-height: 1.05;
+    color: var(--color-muted);
+  }
+
+  .info {
+    position: sticky;
+    top: calc(var(--header-h) + var(--space-3));
+  }
+  h1 {
+    margin-top: var(--space-1);
+    font-size: clamp(2.2rem, 5vw, 4rem);
+  }
+  .text {
+    display: grid;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+    color: var(--color-muted);
+    font-size: 1.05rem;
+  }
+  .meta {
+    margin: var(--space-4) 0 0;
+    display: grid;
+    gap: var(--space-2);
+  }
+  dt {
+    font-size: 0.72rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  dd {
+    margin: 0.2rem 0 0;
+    font-family: var(--font-display);
+    font-size: 1.35rem;
+  }
+  .line { border-bottom: 1px solid var(--color-text); }
+
+  .tags {
+    list-style: none;
+    margin: var(--space-3) 0 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+  .tags a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 0.9rem;
+    border: 1px solid var(--color-line);
+    font-size: 0.85rem;
+  }
+  .tags a:hover { border-color: var(--color-text); }
+  .dl { margin-top: var(--space-3); }
+
+  .related { padding-bottom: var(--space-4); }
+  .related h2 {
+    font-size: clamp(2rem, 4vw, 3rem);
+    margin-bottom: var(--space-3);
+  }
+
+  @media (max-width: 900px) {
+    .layout {
+      grid-template-columns: 1fr;
+      gap: var(--space-4);
+    }
+    .info { position: static; }
+  }
+</style>

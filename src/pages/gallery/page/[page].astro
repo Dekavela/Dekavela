@@ -1,0 +1,33 @@
+---
+// src/pages/gallery/page/[page].astro
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import GalleryListing from '../../../components/GalleryListing.astro';
+import { getAllPosts } from '../../../lib/data/posts';
+import { pageCount } from '../../../lib/paginate';
+import { GALLERY_PAGE_SIZE } from '../../../lib/config';
+
+export function getStaticPaths() {
+  const total = pageCount(getAllPosts().length, GALLERY_PAGE_SIZE);
+  // Page 1 lives at /gallery/, so this route only builds pages 2..N.
+  return Array.from({ length: total - 1 }, (_, i) => ({
+    params: { page: String(i + 2) },
+  }));
+}
+
+const page = Number(Astro.params.page);
+const posts = getAllPosts();
+---
+
+<BaseLayout
+  title={`Gallery, page ${page} — Dekavela`}
+  description="Posters, photography, illustration and design work by Dekavela."
+>
+  <GalleryListing
+    posts={posts}
+    page={page}
+    basePath="gallery/"
+    eyebrow="Gallery"
+    title="Creative work"
+    lead="Posters, photography, branding and more, made by our members."
+  />
+</BaseLayout>

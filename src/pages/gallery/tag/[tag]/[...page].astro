@@ -1,0 +1,42 @@
+---
+// src/pages/gallery/tag/[tag]/[...page].astro
+import type { InferGetStaticPropsType } from 'astro';
+import BaseLayout from '../../../../layouts/BaseLayout.astro';
+import GalleryListing from '../../../../components/GalleryListing.astro';
+import { getTags, getPostsByTag } from '../../../../lib/data/posts';
+import { pageCount } from '../../../../lib/paginate';
+import { GALLERY_PAGE_SIZE } from '../../../../lib/config';
+
+export function getStaticPaths() {
+  return getTags().flatMap((tag) => {
+    const posts = getPostsByTag(tag.slug);
+    const total = pageCount(posts.length, GALLERY_PAGE_SIZE);
+    return Array.from({ length: total }, (_, i) => ({
+      params: {
+        tag: tag.slug,
+        page: i === 0 ? undefined : `page/${i + 1}`,
+      },
+      props: { tag, posts },
+    }));
+  });
+}
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+const { tag, posts } = Astro.props as Props;
+
+const page = Astro.params.page ? Number(Astro.params.page.split('/')[1]) : 1;
+---
+
+<BaseLayout
+  title={`#${tag.label} — Gallery — Dekavela`}
+  description={`Work tagged ${tag.label}.`}
+>
+  <GalleryListing
+    posts={posts}
+    page={page}
+    basePath={`gallery/tag/${tag.slug}/`}
+    eyebrow="Tag"
+    title={`#${tag.label}`}
+    tagLabel={tag.label}
+  />
+</BaseLayout>

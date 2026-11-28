@@ -1,0 +1,50 @@
+---
+// src/pages/events/index.astro
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import SectionHeading from '../../components/SectionHeading.astro';
+import EventCard from '../../components/EventCard.astro';
+import { url } from '../../lib/url';
+import { getActiveEvents, getRecentCompleted } from '../../lib/data/events';
+
+const active = getActiveEvents();
+const recent = getRecentCompleted(3);
+---
+
+<BaseLayout
+  title="Events — Dekavela"
+  description="Upcoming and past events organized by Dekavela."
+>
+  <PageHeader
+    eyebrow="Events"
+    title="What’s happening"
+    lead="Join our upcoming activities, or look back at what we have made together."
+  />
+
+  <section class="section container">
+    <SectionHeading eyebrow="Now & next" title="Upcoming events" />
+    {active.length > 0 ? (
+      <div class="card-grid">
+        {active.map((e) => <EventCard event={e} />)}
+      </div>
+    ) : (
+      <p class="empty">No upcoming events right now. Check back soon.</p>
+    )}
+  </section>
+
+  <section class="section container">
+    <SectionHeading
+      eyebrow="Look back"
+      title="Recently completed"
+      href={url('events/archive/')}
+      linkLabel="Full archive"
+    />
+    {recent.length > 0 ? (
+      <div class="card-grid">
+        {recent.map((e) => <EventCard event={e} />)}
+      </div>
+    ) : (
+      <p class="empty">No completed events yet.</p>
+    )}
+  </section>
+</BaseLayout>

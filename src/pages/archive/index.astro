@@ -1,0 +1,268 @@
+---
+// src/pages/archive/index.astro
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import SectionHeading from '../../components/SectionHeading.astro';
+import { url } from '../../lib/url';
+import { getArchiveYears } from '../../lib/data/events';
+import { getCategories, getTags } from '../../lib/data/posts';
+
+const years = getArchiveYears();
+const categories = getCategories().filter((c) => c.count > 0);
+const tags = getTags().slice(0, 20);
+---
+
+<BaseLayout
+  title="Archive — Dekavela"
+  description="Search and browse everything Dekavela has made: events, posters, photography and more."
+>
+  <PageHeader
+    eyebrow="Archive"
+    title="Find anything"
+    lead="Search every post and event, or browse by year, category and tag."
+  />
+
+  <section class="section container">
+    <form id="search-form" role="search" data-index={url('search-index.json')}>
+      <label class="sr-only" for="q">Search the archive</label>
+      <input
+        id="q"
+        class="search-input"
+        name="q"
+        type="search"
+        placeholder="Search posters, events, designers…"
+        autocomplete="off"
+        enterkeyhint="search"
+      />
+    </form>
+    <p id="status" class="search-status" role="status" aria-live="polite"></p>
+    <ul id="results" class="search-results"></ul>
+  </section>
+
+  <div id="browse">
+    <section class="section container">
+      <SectionHeading eyebrow="Events" title="By year" href={url('events/')} linkLabel="All events" />
+      {years.length > 0 ? (
+        <nav class="filter-chips filter-chips--wrap" aria-label="Event years">
+          {years.map((y) => (
+            <a href={url(`events/archive/${y.year}/`)}>{y.year} · {y.count}</a>
+          ))}
+        </nav>
+      ) : (
+        <p class="empty">No completed events yet.</p>
+      )}
+    </section>
+
+    <section class="section container">
+      <SectionHeading eyebrow="Gallery" title="By category" href={url('gallery/')} linkLabel="Full gallery" />
+      <nav class="filter-chips filter-chips--wrap" aria-label="Gallery categories">
+        {categories.map((c) => (
+          <a href={url(`gallery/category/${c.slug}/`)}>{c.name} · {c.count}</a>
+        ))}
+      </nav>
+    </section>
+
+    <section class="section container">
+      <SectionHeading eyebrow="Gallery" title="By tag" />
+      <nav class="filter-chips filter-chips--wrap" aria-label="Tags">
+        {tags.map((t) => (
+          <a href={url(`gallery/tag/${t.slug}/`)}>#{t.label} · {t.count}</a>
+        ))}
+      </nav>
+    </section>
+  </div>
+</BaseLayout>
+
+<!-- is:global because the result elements are created by JavaScript at runtime. -->
+<style is:global>
+  .search-input {
+    width: 100%;
+    padding: 0.6rem 0;
+    border: 0;
+    border-bottom: 1px solid var(--color-text);
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    font-family: var(--font-display);
+    font-size: clamp(1.6rem, 5vw, 3rem);
+    appearance: none;
+  }
+  .search-input:focus-visible {
+    outline: none;
+    border-bottom-width: 2px;
+  }
+  .search-status {
+    margin-top: var(--space-2);
+    min-height: 1.6em;
+    color: var(--color-muted);
+    font-size: 0.9rem;
+  }
+  .search-results {
+    list-style: none;
+    margin: var(--space-2) 0 0;
+    padding: 0;
+    border-top: 1px solid var(--color-text);
+  }
+  .search-results:empty {
+    border-top: 0;
+  }
+  .search-result {
+    display: block;
+    padding-block: var(--space-2);
+    border-bottom: 1px solid var(--color-line);
+  }
+  .search-result .kind {
+    display: block;
+    font-size: 0.7rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  .search-result .name {
+    display: block;
+    margin-top: 0.2rem;
+    font-family: var(--font-display);
+    font-size: clamp(1.4rem, 4vw, 2rem);
+    line-height: 1.1;
+  }
+  .search-result .meta {
+    display: block;
+    margin-top: 0.2rem;
+    color: var(--color-muted);
+    font-size: 0.9rem;
+  }
+  @media (hover: hover) {
+    .search-result:hover .name {
+      text-decoration: underline;
+    }
+  }
+</style>
+
+<script>
+  import { normalizeSearch } from '../../lib/text';
+
+  type Entry = { type: 'post' | 'event'; title: string; url: string; meta: string; text: string };
+
+  const form = document.getElementById('search-form') as HTMLFormElement | null;
+  const input = document.getElementById('q') as HTMLInputElement | null;
+  const list = document.getElementById('results');
+  const status = document.getElementById('status');
+  const browse = document.getElementById('browse');
+
+  const MAX_RESULTS = 40;
+  let loading: Promise<Entry[]> | null = null;
+  let runId = 0;
+
+  function loadIndex(): Promise<Entry[]> {
+    if (!loading) {
+      loading = fetch(form?.dataset.index ?? '')
+        .then((r) => {
+          if (!r.ok) throw new Error(String(r.status));
+          return r.json() as Promise<Entry[]>;
+        })
+        .catch((err) => {
+          loading = null; // allow a retry
+          throw err;
+        });
+    }
+    return loading;
+  }
+
+  function makeItem(e: Entry): HTMLLIElement {
+    const li = document.createElement('li');
+    const a = document.createElement('a');
+    a.className = 'search-result';
+    a.href = e.url;
+
+    const kind = document.createElement('span');
+    kind.className = 'kind';
+    kind.textContent = e.type === 'event' ? 'Event' : 'Post';
+
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = e.title;
+
+    const meta = document.createElement('span');
+    meta.className = 'meta';
+    meta.textContent = e.meta;
+
+    a.append(kind, name, meta);
+    li.append(a);
+    return li;
+  }
+
+  async function run(raw: string) {
+    if (!list || !status || !browse) return;
+    const id = ++runId;
+    const query = normalizeSearch(raw);
+
+    if (!query) {
+      list.replaceChildren();
+      status.textContent = '';
+      browse.hidden = false;
+      return;
+    }
+
+    browse.hidden = true;
+    status.textContent = 'Searching…';
+
+    try {
+      const index = await loadIndex();
+      if (id !== runId) return; // a newer search has started
+
+      const terms = query.split(' ');
+      const matches = index
+        .filter((e) => terms.every((t) => e.text.includes(t)))
+        .map((e) => {
+          const title = normalizeSearch(e.title);
+          return { e, score: terms.reduce((s, t) => s + (title.includes(t) ? 2 : 0), 0) };
+        })
+        .sort((a, b) => b.score - a.score)
+        .map((m) => m.e);
+
+      list.replaceChildren(...matches.slice(0, MAX_RESULTS).map(makeItem));
+
+      if (matches.length === 0) {
+        status.textContent = `No results for “${raw.trim()}”.`;
+      } else if (matches.length > MAX_RESULTS) {
+        status.textContent = `${matches.length} results. Showing the first ${MAX_RESULTS}; try a more specific search.`;
+      } else {
+        status.textContent = `${matches.length} ${matches.length === 1 ? 'result' : 'results'} for “${raw.trim()}”.`;
+      }
+    } catch {
+      if (id !== runId) return;
+      status.textContent = 'Search is unavailable right now. Please try again.';
+    }
+  }
+
+  function syncUrl(raw: string) {
+    const u = new URL(location.href);
+    if (raw.trim()) u.searchParams.set('q', raw.trim());
+    else u.searchParams.delete('q');
+    history.replaceState(null, '', u);
+  }
+
+  let timer: number | undefined;
+  input?.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      run(input.value);
+      syncUrl(input.value);
+    }, 150);
+  });
+
+  form?.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    if (!input) return;
+    run(input.value);
+    syncUrl(input.value);
+    input.blur(); // closes the keyboard on phones so results are visible
+  });
+
+  // Support shared links like /archive/?q=poster
+  const initial = new URLSearchParams(location.search).get('q');
+  if (initial && input) {
+    input.value = initial;
+    run(initial);
+  }
+</script>
