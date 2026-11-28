@@ -1,0 +1,621 @@
+---
+// src/pages/admin/posts/edit/index.astro
+// One screen for new and existing posts: /admin/posts/edit/ (new) or ?id=<uuid> (existing).
+import BaseLayout from '../../../../layouts/BaseLayout.astro';
+import PageHeader from '../../../../components/PageHeader.astro';
+import { url } from '../../../../lib/url';
+---
+
+<BaseLayout title="Post editor — Dekavela" noindex>
+  <PageHeader eyebrow="Admin" title="Post editor" />
+
+  <section class="section container">
+    <p><a class="back" href={url('admin/posts/')}>← All posts</a></p>
+
+    <p id="loading" class="form-msg">Checking your access…</p>
+    <div id="denied" class="empty" hidden>You do not have access to this area.</div>
+    <p id="load-error" class="form-msg" role="status"></p>
+
+    <form id="post-form" class="editor" novalidate hidden>
+      <!-- Left: image -->
+      <div class="editor-media">
+        <div class="preview" id="preview-frame">
+          <img id="preview-img" alt="Preview of the chosen image" hidden />
+          <span id="preview-ph" class="ph">No image yet</span>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn--ghost" type="button" id="btn-choose">Choose image</button>
+          <button class="btn btn--ghost" type="button" id="btn-remove-image" hidden>Remove image</button>
+        </div>
+        <input id="file-image" type="file" accept="image/*" hidden />
+        <p id="image-info" class="hint-text"></p>
+
+        <div class="field">
+          <label for="f-alt">Image description (alt text)</label>
+          <input id="f-alt" type="text" maxlength="300" />
+          <span class="hint">Describe the artwork for people who cannot see it.</span>
+        </div>
+
+        <div class="field">
+          <label for="f-download">Full-resolution file (optional)</label>
+          <input id="f-download" type="file" accept="image/jpeg,image/png,image/webp" />
+          <span class="hint" id="download-info">JPG, PNG or WebP, up to 5 MB. Offered as a download on the post page.</span>
+          <div><button class="btn btn--ghost" type="button" id="btn-remove-download" hidden>Remove file</button></div>
+        </div>
+      </div>
+
+      <!-- Right: details -->
+      <div class="editor-fields">
+        <div class="field">
+          <label for="f-title">Title</label>
+          <input id="f-title" type="text" maxlength="150" required />
+        </div>
+
+        <div class="field">
+          <label for="f-slug">Web address</label>
+          <input id="f-slug" type="text" maxlength="120" autocapitalize="none" autocomplete="off" spellcheck="false" />
+          <span class="hint" id="slug-hint">Becomes /gallery/your-address/. It cannot be changed after the first save.</span>
+        </div>
+
+        <div class="field">
+          <label for="f-category">Category</label>
+          <select id="f-category" required></select>
+        </div>
+
+        <div class="field">
+          <label for="f-event">Made for event (optional)</label>
+          <select id="f-event"></select>
+        </div>
+
+        <div class="field">
+          <label for="f-author">Author or designer</label>
+          <input id="f-author" type="text" maxlength="100" autocomplete="off" />
+        </div>
+
+        <div class="field">
+          <label for="f-date">Date shown on the post (Jakarta time)</label>
+          <input id="f-date" type="datetime-local" required />
+        </div>
+
+        <div class="field">
+          <label for="f-tags">Tags</label>
+          <input id="f-tags" type="text" autocomplete="off" />
+          <span class="hint">Separate with commas. Up to 10, for example: typography, event</span>
+        </div>
+
+        <div class="field">
+          <label for="f-description">Description</label>
+          <textarea id="f-description" maxlength="20000"></textarea>
+          <span class="hint">Leave a blank line between paragraphs.</span>
+        </div>
+
+        <div>
+          <p class="eyebrow">Status: <span id="status-label"></span></p>
+          <p id="msg" class="form-msg" role="status" aria-live="polite"></p>
+          <div class="btn-row">
+            <button class="btn" type="submit" id="btn-save">Save draft</button>
+            <button class="btn" type="button" id="btn-publish" hidden>Publish</button>
+            <button class="btn btn--ghost" type="button" id="btn-unpublish" hidden>Unpublish</button>
+            <button class="btn btn--danger" type="button" id="btn-delete" hidden>Delete</button>
+          </div>
+          <p class="hint-text">Published posts appear on the public website after the next site rebuild.</p>
+        </div>
+      </div>
+    </form>
+  </section>
+</BaseLayout>
+
+<style>
+  .back {
+    font-size: 0.8rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  .back:hover {
+    color: var(--color-text);
+  }
+  .editor {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    gap: var(--space-5);
+    align-items: start;
+    margin-top: var(--space-3);
+  }
+  .editor-media {
+    display: grid;
+    gap: var(--space-3);
+    position: sticky;
+    top: calc(var(--header-h) + var(--space-3));
+  }
+  .editor-fields {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .preview {
+    width: 100%;
+    aspect-ratio: 4 / 5;
+    background: var(--color-line);
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+  }
+  .preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .ph {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: 1.4rem;
+    color: var(--color-muted);
+  }
+  @media (max-width: 900px) {
+    .editor {
+      grid-template-columns: 1fr;
+      gap: var(--space-4);
+    }
+    .editor-media {
+      position: static;
+    }
+  }
+</style>
+
+<script>
+  import { authAvailable, getSession, showMessage } from '../../../../lib/auth';
+  import { getMyAccess, can, type Access } from '../../../../lib/access';
+  import { getMyProfile } from '../../../../lib/profile';
+  import {
+    fetchCategories, fetchEventOptions, getPost, createPost, updatePost, deletePost,
+    uploadPostFile, removeFiles, pathFromUrl, contentError, type PostRow, type PostInput,
+  } from '../../../../lib/admin-posts';
+  import { processImage, extensionFor, sizeLabel, imageError, type ImageVariants } from '../../../../lib/images';
+  import { makeUuid } from '../../../../lib/likes';
+  import { slugify } from '../../../../lib/text';
+  import { url } from '../../../../lib/url';
+
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+  const RESERVED_SLUGS = ['page', 'category', 'tag'];
+  const FULL_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+  const FULL_MAX_BYTES = 5 * 1024 * 1024;
+
+  type Target = 'draft' | 'published';
+
+  // ----- Date helpers: the form works in Jakarta time, the database stores UTC -----
+  const toJakartaInput = (iso: string) =>
+    new Date(new Date(iso).getTime() + 7 * 3600 * 1000).toISOString().slice(0, 16);
+  const fromJakartaInput = (v: string) => new Date(`${v}:00+07:00`).toISOString();
+
+  function parseTags(text: string): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const raw of text.split(',')) {
+      const t = raw.trim().replace(/^#+/, '').trim();
+      if (t && !seen.has(t.toLowerCase())) {
+        seen.add(t.toLowerCase());
+        out.push(t);
+      }
+    }
+    return out;
+  }
+
+  async function main() {
+    const loading = $('loading');
+    const denied = $('denied');
+
+    if (!authAvailable) {
+      loading.hidden = true;
+      denied.hidden = false;
+      return;
+    }
+    if (!(await getSession())) {
+      location.replace(url('login/'));
+      return;
+    }
+
+    const mine = await getMyAccess();
+    loading.hidden = true;
+
+    const idParam = new URLSearchParams(location.search).get('id');
+    if (!mine || !can(mine, 'posts.edit') || (!idParam && !can(mine, 'posts.create'))) {
+      denied.hidden = false;
+      return;
+    }
+    const access: Access = mine;
+    const loadError = $('load-error');
+
+    // ----- Load options and (if editing) the post -----
+    let current: PostRow | null = null;
+    try {
+      const [categories, events] = await Promise.all([fetchCategories(), fetchEventOptions()]);
+
+      const catSel = $<HTMLSelectElement>('f-category');
+      catSel.replaceChildren(
+        ...categories.map((c) => {
+          const o = document.createElement('option');
+          o.value = c.slug;
+          o.textContent = c.name;
+          return o;
+        })
+      );
+
+      const evSel = $<HTMLSelectElement>('f-event');
+      const none = document.createElement('option');
+      none.value = '';
+      none.textContent = 'None';
+      evSel.replaceChildren(
+        none,
+        ...events.map((e) => {
+          const o = document.createElement('option');
+          o.value = e.id;
+          o.textContent = e.title + (e.status === 'draft' ? ' (draft)' : '');
+          return o;
+        })
+      );
+
+      if (idParam) {
+        if (!UUID_RE.test(idParam)) throw new Error('bad_id');
+        current = await getPost(idParam);
+        if (!current) {
+          showMessage(loadError, 'That post does not exist, or you cannot open it.', 'error');
+          return;
+        }
+      }
+    } catch {
+      showMessage(loadError, 'Could not load the editor. Please reload the page.', 'error');
+      return;
+    }
+
+    // ----- Elements -----
+    const form = $<HTMLFormElement>('post-form');
+    const f = {
+      title: $<HTMLInputElement>('f-title'),
+      slug: $<HTMLInputElement>('f-slug'),
+      category: $<HTMLSelectElement>('f-category'),
+      event: $<HTMLSelectElement>('f-event'),
+      author: $<HTMLInputElement>('f-author'),
+      date: $<HTMLInputElement>('f-date'),
+      tags: $<HTMLInputElement>('f-tags'),
+      description: $<HTMLTextAreaElement>('f-description'),
+      alt: $<HTMLInputElement>('f-alt'),
+    };
+    const msg = $('msg');
+    const saveBtn = $<HTMLButtonElement>('btn-save');
+    const publishBtn = $<HTMLButtonElement>('btn-publish');
+    const unpublishBtn = $<HTMLButtonElement>('btn-unpublish');
+    const deleteBtn = $<HTMLButtonElement>('btn-delete');
+    const chooseBtn = $<HTMLButtonElement>('btn-choose');
+    const removeImageBtn = $<HTMLButtonElement>('btn-remove-image');
+    const removeDownloadBtn = $<HTMLButtonElement>('btn-remove-download');
+    const fileImage = $<HTMLInputElement>('file-image');
+    const fileFull = $<HTMLInputElement>('f-download');
+    const previewImg = $<HTMLImageElement>('preview-img');
+    const previewPh = $('preview-ph');
+    const previewFrame = $('preview-frame');
+    const imageInfo = $('image-info');
+    const downloadInfo = $('download-info');
+
+    // ----- State -----
+    const pending: {
+      variants: ImageVariants | null;
+      removeImage: boolean;
+      full: File | null;
+      removeFull: boolean;
+    } = { variants: null, removeImage: false, full: null, removeFull: false };
+
+    let dirty = false;
+    let busy = false;
+    let slugTouched = false;
+    let objectUrl: string | null = null;
+    const newId = makeUuid(); // used only when creating
+
+    // ----- Rendering -----
+    function renderPreview() {
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+        objectUrl = null;
+      }
+      let src: string | null = null;
+      let w: number | null = null;
+      let h: number | null = null;
+
+      if (pending.variants) {
+        objectUrl = URL.createObjectURL(pending.variants.display);
+        src = objectUrl;
+        w = pending.variants.width;
+        h = pending.variants.height;
+      } else if (!pending.removeImage && current?.image_url) {
+        src = current.image_url;
+        w = current.width;
+        h = current.height;
+      }
+
+      previewImg.hidden = !src;
+      previewPh.hidden = !!src;
+      if (src) previewImg.src = src;
+      previewFrame.style.aspectRatio = w && h ? `${w} / ${h}` : '4 / 5';
+      removeImageBtn.hidden = !src;
+      chooseBtn.textContent = src ? 'Replace image' : 'Choose image';
+    }
+
+    function renderDownload() {
+      const hasCurrent = !!current?.download_url && !pending.removeFull;
+      if (pending.full) {
+        downloadInfo.textContent = `Will upload: ${pending.full.name} (${Math.round(pending.full.size / 1024)} KB)`;
+      } else if (hasCurrent) {
+        downloadInfo.textContent = 'A full-resolution file is attached. Choose another file to replace it.';
+      } else {
+        downloadInfo.textContent = 'JPG, PNG or WebP, up to 5 MB. Offered as a download on the post page.';
+      }
+      removeDownloadBtn.hidden = !(hasCurrent || pending.full);
+    }
+
+    function renderButtons() {
+      const published = current?.status === 'published';
+      const canPublish = can(access, 'posts.publish');
+      saveBtn.textContent = published ? 'Save changes' : 'Save draft';
+      saveBtn.dataset.target = published ? 'published' : 'draft';
+      publishBtn.hidden = published || !canPublish;
+      unpublishBtn.hidden = !published || !canPublish;
+      deleteBtn.hidden = !current || !can(access, 'posts.delete');
+      $('status-label').textContent = !current ? 'New post' : published ? 'Published' : 'Draft';
+      f.slug.readOnly = !!current;
+      $('slug-hint').textContent = current
+        ? 'The web address is fixed after the first save.'
+        : 'Becomes /gallery/your-address/. It cannot be changed after the first save.';
+    }
+
+    function setBusy(on: boolean) {
+      busy = on;
+      [saveBtn, publishBtn, unpublishBtn, deleteBtn, chooseBtn, removeImageBtn, removeDownloadBtn].forEach(
+        (b) => (b.disabled = on)
+      );
+    }
+
+    function fillForm() {
+      f.title.value = current?.title ?? '';
+      f.slug.value = current?.slug ?? '';
+      f.category.value = current?.category ?? f.category.options[0]?.value ?? '';
+      f.event.value = current?.event_id ?? '';
+      f.author.value = current?.author ?? '';
+      f.date.value = toJakartaInput(current?.published_at ?? new Date().toISOString());
+      f.tags.value = (current?.tags ?? []).join(', ');
+      f.description.value = current?.description ?? '';
+      f.alt.value = current?.alt ?? '';
+      imageInfo.textContent = current?.width && current?.height ? `Current image: ${current.width}×${current.height}` : '';
+    }
+
+    fillForm();
+    renderPreview();
+    renderDownload();
+    renderButtons();
+    form.hidden = false;
+
+    // New posts: suggest the author's own name.
+    if (!current) {
+      try {
+        const profile = await getMyProfile(access.userId);
+        if (profile?.display_name && !f.author.value) f.author.value = profile.display_name;
+      } catch {
+        /* optional */
+      }
+    }
+    dirty = false;
+
+    // ----- Interactions -----
+    form.addEventListener('input', () => (dirty = true));
+    window.addEventListener('beforeunload', (ev) => {
+      if (dirty) ev.preventDefault();
+    });
+
+    f.title.addEventListener('input', () => {
+      if (!current && !slugTouched) f.slug.value = slugify(f.title.value).slice(0, 120);
+    });
+    f.slug.addEventListener('input', () => (slugTouched = true));
+
+    chooseBtn.addEventListener('click', () => fileImage.click());
+    fileImage.addEventListener('change', async () => {
+      const file = fileImage.files?.[0];
+      fileImage.value = '';
+      if (!file) return;
+      showMessage(msg, 'Preparing image…');
+      try {
+        pending.variants = await processImage(file);
+        pending.removeImage = false;
+        imageInfo.textContent =
+          `${pending.variants.width}×${pending.variants.height} · display ${sizeLabel(pending.variants.display)}` +
+          ` · thumbnail ${sizeLabel(pending.variants.thumb)}`;
+        dirty = true;
+        renderPreview();
+        showMessage(msg, '');
+      } catch (err) {
+        showMessage(msg, imageError(err), 'error');
+      }
+    });
+
+    removeImageBtn.addEventListener('click', () => {
+      pending.variants = null;
+      pending.removeImage = !!current?.image_url;
+      imageInfo.textContent = '';
+      dirty = true;
+      renderPreview();
+    });
+
+    fileFull.addEventListener('change', () => {
+      const file = fileFull.files?.[0];
+      if (!file) return;
+      if (!FULL_TYPES[file.type]) {
+        fileFull.value = '';
+        return showMessage(msg, 'The full-resolution file must be a JPG, PNG or WebP.', 'error');
+      }
+      if (file.size > FULL_MAX_BYTES) {
+        fileFull.value = '';
+        return showMessage(msg, 'The full-resolution file must be 5 MB or smaller.', 'error');
+      }
+      pending.full = file;
+      pending.removeFull = false;
+      dirty = true;
+      showMessage(msg, '');
+      renderDownload();
+    });
+
+    removeDownloadBtn.addEventListener('click', () => {
+      pending.full = null;
+      pending.removeFull = !!current?.download_url;
+      fileFull.value = '';
+      dirty = true;
+      renderDownload();
+    });
+
+    // ----- Saving -----
+    async function save(target: Target) {
+      if (busy) return;
+      showMessage(msg, '');
+
+      const title = f.title.value.trim();
+      const slug = (current?.slug ?? f.slug.value.trim());
+      const tags = parseTags(f.tags.value);
+      const description = f.description.value.replace(/\r\n/g, '\n').trim();
+
+      if (!title) return showMessage(msg, 'Please enter a title.', 'error');
+      if (!current) {
+        if (!SLUG_RE.test(slug) || slug.length > 120)
+          return showMessage(msg, 'The web address may only use lowercase letters, numbers and single hyphens.', 'error');
+        if (RESERVED_SLUGS.includes(slug))
+          return showMessage(msg, `"${slug}" is reserved. Choose a different web address.`, 'error');
+      }
+      if (!f.category.value) return showMessage(msg, 'Please choose a category.', 'error');
+      if (!f.date.value) return showMessage(msg, 'Please set a date.', 'error');
+      if (tags.length > 10) return showMessage(msg, 'Use at most 10 tags.', 'error');
+      if (tags.some((t) => t.length > 30)) return showMessage(msg, 'Each tag can be up to 30 characters.', 'error');
+
+      const willHaveImage = pending.variants || (!pending.removeImage && current?.image_url);
+      if (target === 'published' && !willHaveImage && current?.status !== 'published') {
+        if (!confirm('This post has no image. Publish it anyway?')) return;
+      }
+
+      setBusy(true);
+      showMessage(msg, 'Saving…');
+
+      const postId = current?.id ?? newId;
+      const uploaded: string[] = []; // rolled back if the save fails
+      const obsolete: (string | null)[] = []; // deleted after a successful save
+
+      try {
+        let image_url = current?.image_url ?? null;
+        let thumb_url = current?.thumb_url ?? null;
+        let width = current?.width ?? null;
+        let height = current?.height ?? null;
+        let download_url = current?.download_url ?? null;
+
+        if (pending.removeImage && !pending.variants) {
+          obsolete.push(pathFromUrl(image_url), pathFromUrl(thumb_url));
+          image_url = thumb_url = null;
+          width = height = null;
+        }
+        if (pending.variants) {
+          obsolete.push(pathFromUrl(image_url), pathFromUrl(thumb_url));
+          const v = pending.variants;
+          const [d, t] = await Promise.all([
+            uploadPostFile(postId, 'display', v.display, extensionFor(v.display)),
+            uploadPostFile(postId, 'thumb', v.thumb, extensionFor(v.thumb)),
+          ]);
+          uploaded.push(d.path, t.path);
+          image_url = d.url;
+          thumb_url = t.url;
+          width = v.width;
+          height = v.height;
+        }
+
+        if (pending.removeFull && !pending.full) {
+          obsolete.push(pathFromUrl(download_url));
+          download_url = null;
+        }
+        if (pending.full) {
+          obsolete.push(pathFromUrl(download_url));
+          const up = await uploadPostFile(postId, 'full', pending.full, FULL_TYPES[pending.full.type]);
+          uploaded.push(up.path);
+          download_url = up.url;
+        }
+
+        const row: PostInput = {
+          title,
+          description,
+          author: f.author.value.trim(),
+          published_at: fromJakartaInput(f.date.value),
+          category: f.category.value,
+          tags,
+          event_id: f.event.value || null,
+          image_url,
+          thumb_url,
+          width,
+          height,
+          alt: f.alt.value.trim() || null,
+          download_url,
+          status: target,
+        };
+
+        const saved = current
+          ? await updatePost(current.id, row)
+          : await createPost({ ...row, id: postId, slug });
+
+        await removeFiles(obsolete); // old versions are no longer referenced
+
+        const wasNew = !current;
+        current = saved;
+        pending.variants = null;
+        pending.removeImage = false;
+        pending.full = null;
+        pending.removeFull = false;
+        fileFull.value = '';
+        dirty = false;
+
+        if (wasNew) history.replaceState(null, '', `${location.pathname}?id=${saved.id}`);
+        fillForm();
+        renderPreview();
+        renderDownload();
+        renderButtons();
+        showMessage(
+          msg,
+          target === 'published' ? 'Saved and published. It appears on the site after the next rebuild.' : 'Saved as a draft.',
+          'ok'
+        );
+      } catch (err) {
+        await removeFiles(uploaded); // nothing half-finished is left behind
+        showMessage(msg, contentError(err), 'error');
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      save((saveBtn.dataset.target as Target) ?? 'draft');
+    });
+    publishBtn.addEventListener('click', () => save('published'));
+    unpublishBtn.addEventListener('click', () => save('draft'));
+
+    deleteBtn.addEventListener('click', async () => {
+      if (!current || busy) return;
+      if (!confirm(`Delete “${current.title}”? Its images and likes are removed too. This cannot be undone.`)) return;
+      setBusy(true);
+      showMessage(msg, 'Deleting…');
+      try {
+        const files = [pathFromUrl(current.image_url), pathFromUrl(current.thumb_url), pathFromUrl(current.download_url)];
+        await deletePost(current.id);
+        await removeFiles(files);
+        dirty = false;
+        location.replace(url('admin/posts/'));
+      } catch (err) {
+        showMessage(msg, contentError(err), 'error');
+        setBusy(false);
+      }
+    });
+  }
+
+  main();
+</script>

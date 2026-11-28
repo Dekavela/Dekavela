@@ -1,5 +1,6 @@
 // src/lib/data/events.ts
-import { rawEvents, type RawEvent } from '../../data/events';
+import { rawEvents } from './source';
+import type { RawEvent } from './types';
 
 export type EventStatus = 'upcoming' | 'ongoing' | 'completed';
 

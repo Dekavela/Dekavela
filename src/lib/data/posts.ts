@@ -1,7 +1,6 @@
 // src/lib/data/posts.ts
-import { rawPosts, type RawPost } from '../../data/posts';
-import { categories } from '../../data/categories';
-import { rawEvents } from '../../data/events';
+import { rawPosts, rawEvents, categories } from './source';
+import type { RawPost } from './types';
 import { slugify } from '../text';
 
 export interface Tag {

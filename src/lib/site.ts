@@ -2,7 +2,7 @@
 export const site = {
   name: 'Dekavela',
   tagline: 'The creative collective of Visual Communication Design.',
-  email: 'hello@example.com', // TODO: replace with the real contact email
+  email: 'dekavela7@gmail.com', // TODO: replace with the real contact email
 };
 
 // href values are passed through url() in the components.

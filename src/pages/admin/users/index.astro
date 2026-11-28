@@ -1,0 +1,311 @@
+---
+// src/pages/admin/users/index.astro
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import PageHeader from '../../../components/PageHeader.astro';
+import { url } from '../../../lib/url';
+---
+
+<BaseLayout title="Users — Dekavela" noindex>
+  <PageHeader
+    eyebrow="Admin"
+    title="Users"
+    lead="Registered accounts and their roles."
+  />
+
+  <section class="section container">
+    <p><a class="back" href={url('admin/')}>← Dashboard</a></p>
+
+    <p id="loading" class="form-msg">Checking your access…</p>
+
+    <div id="denied" class="empty" hidden>You do not have access to this area.</div>
+
+    <div id="panel" hidden>
+      <form id="search-form" role="search" class="user-search">
+        <label class="sr-only" for="q">Search accounts</label>
+        <input id="q" class="search-input" type="search" placeholder="Search name or email…" autocomplete="off" />
+      </form>
+
+      <p id="status" class="form-msg" role="status" aria-live="polite"></p>
+      <ul id="users" class="user-list"></ul>
+      <p><button id="more" class="btn btn--ghost" type="button" hidden>Load more</button></p>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .back {
+    font-size: 0.8rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  .back:hover {
+    color: var(--color-text);
+  }
+  .user-search {
+    margin-top: var(--space-2);
+  }
+  #more {
+    margin-top: var(--space-4);
+  }
+</style>
+
+<!-- is:global because the rows are created by JavaScript. -->
+<style is:global>
+  .user-list {
+    list-style: none;
+    margin: var(--space-2) 0 0;
+    padding: 0;
+    border-top: 1px solid var(--color-text);
+  }
+  .user-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    padding-block: var(--space-2);
+    border-bottom: 1px solid var(--color-line);
+  }
+  .user-row .who {
+    min-width: 0;
+  }
+  .user-row .name {
+    display: block;
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    line-height: 1.1;
+    overflow-wrap: anywhere;
+  }
+  .user-row .mail,
+  .user-row .joined {
+    display: block;
+    color: var(--color-muted);
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+  }
+  .user-row .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .user-row select {
+    min-height: 44px;
+    padding: 0 0.8rem;
+    border: 1px solid var(--color-line);
+    border-radius: 0;
+    background: var(--color-surface);
+    color: inherit;
+    font: inherit;
+  }
+  .user-row .row-msg {
+    grid-column: 1 / -1;
+    min-height: 1.2em;
+    font-size: 0.85rem;
+    color: var(--color-muted);
+  }
+  .user-row .btn {
+    padding: 0.7rem 1.2rem;
+  }
+  .role-badge {
+    display: inline-block;
+    padding: 0.2rem 0.7rem;
+    border: 1px solid var(--color-line);
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  .role-badge.staff {
+    border-color: var(--color-text);
+    color: var(--color-text);
+  }
+  @media (max-width: 760px) {
+    .user-row {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<script>
+  import { authAvailable, getSession } from '../../../lib/auth';
+  import {
+    getMyAccess, can, listUsers, setUserRole, roleErrorMessage, roleLabel, ROLES,
+    type Access, type AdminUser, type Role,
+  } from '../../../lib/access';
+  import { url } from '../../../lib/url';
+
+  const $ = (id: string) => document.getElementById(id) as HTMLElement;
+  const PAGE_SIZE = 20;
+
+  let access: Access;
+  let offset = 0;
+  let total = 0;
+  let search = '';
+  let ticket = 0; // lets a newer search cancel an older one
+
+  const list = $('users');
+  const statusEl = $('status');
+  const moreBtn = $('more') as HTMLButtonElement;
+
+  // What the interface offers. The database enforces the same rules again.
+  const roleChoices = (): Role[] =>
+    can(access, 'users.set_admin') ? ROLES : ROLES.filter((r) => r === 'user' || r === 'editor');
+
+  function canEdit(u: AdminUser): boolean {
+    if (u.id === access.userId) return false;
+    const elevated = u.role === 'admin' || u.role === 'super_admin';
+    return elevated ? can(access, 'users.set_admin') : can(access, 'users.set_editor');
+  }
+
+  function makeRow(u: AdminUser): HTMLLIElement {
+    const li = document.createElement('li');
+    li.className = 'user-row';
+
+    // Everything below uses textContent, never innerHTML, because names and emails come from users.
+    const who = document.createElement('div');
+    who.className = 'who';
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = (u.display_name || '(no name)') + (u.id === access.userId ? ' (you)' : '');
+    const mail = document.createElement('span');
+    mail.className = 'mail';
+    mail.textContent = u.email;
+    const joined = document.createElement('span');
+    joined.className = 'joined';
+    joined.textContent =
+      'Joined ' +
+      new Date(u.created_at).toLocaleDateString('en-GB', {
+        day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta',
+      });
+    who.append(name, mail, joined);
+
+    const controls = document.createElement('div');
+    controls.className = 'controls';
+    const msg = document.createElement('p');
+    msg.className = 'row-msg';
+    msg.setAttribute('role', 'status');
+
+    if (!canEdit(u)) {
+      const badge = document.createElement('span');
+      badge.className = 'role-badge' + (u.role === 'user' ? '' : ' staff');
+      badge.textContent = roleLabel(u.role);
+      controls.append(badge);
+    } else {
+      const select = document.createElement('select');
+      select.setAttribute('aria-label', `Role for ${u.display_name || u.email}`);
+      for (const r of roleChoices()) {
+        const opt = document.createElement('option');
+        opt.value = r;
+        opt.textContent = roleLabel(r);
+        select.append(opt);
+      }
+      select.value = u.role;
+
+      const save = document.createElement('button');
+      save.type = 'button';
+      save.className = 'btn';
+      save.textContent = 'Save';
+      save.disabled = true;
+
+      select.addEventListener('change', () => {
+        save.disabled = select.value === u.role;
+        msg.textContent = '';
+      });
+
+      save.addEventListener('click', async () => {
+        const next = select.value as Role;
+        if (
+          (next === 'admin' || next === 'super_admin') &&
+          !confirm(`Give ${u.display_name || u.email} the ${roleLabel(next)} role? This grants powerful access.`)
+        ) {
+          return;
+        }
+        save.disabled = true;
+        select.disabled = true;
+        msg.textContent = 'Saving…';
+        try {
+          await setUserRole(u.id, next);
+          u.role = next;
+          msg.textContent = 'Saved.';
+        } catch (err) {
+          select.value = u.role;
+          msg.textContent = roleErrorMessage(err);
+        }
+        select.disabled = false;
+        save.disabled = select.value === u.role;
+      });
+
+      controls.append(select, save);
+    }
+
+    li.append(who, controls, msg);
+    return li;
+  }
+
+  async function load(reset: boolean) {
+    const mine = ++ticket;
+    if (reset) {
+      offset = 0;
+      list.replaceChildren();
+    }
+    statusEl.textContent = 'Loading…';
+    moreBtn.hidden = true;
+
+    try {
+      const rows = await listUsers(search, offset, PAGE_SIZE);
+      if (mine !== ticket) return;
+      list.append(...rows.map(makeRow));
+      offset += rows.length;
+      if (rows.length > 0) total = rows[0].total;
+      else if (reset) total = 0;
+      statusEl.textContent = `${total} ${total === 1 ? 'account' : 'accounts'}${search ? ` matching “${search}”` : ''}.`;
+      moreBtn.hidden = offset >= total;
+    } catch (err) {
+      if (mine !== ticket) return;
+      statusEl.textContent = roleErrorMessage(err);
+    }
+  }
+
+  async function main() {
+    const loading = $('loading');
+
+    if (!authAvailable) {
+      loading.hidden = true;
+      $('denied').hidden = false;
+      return;
+    }
+    if (!(await getSession())) {
+      location.replace(url('login/'));
+      return;
+    }
+
+    const mine = await getMyAccess();
+    loading.hidden = true;
+    if (!mine || !can(mine, 'users.view')) {
+      $('denied').hidden = false;
+      return;
+    }
+    access = mine;
+    $('panel').hidden = false;
+
+    const input = $('q') as HTMLInputElement;
+    let timer: number | undefined;
+    input.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        search = input.value.trim();
+        load(true);
+      }, 250);
+    });
+    ($('search-form') as HTMLFormElement).addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      input.blur();
+    });
+    moreBtn.addEventListener('click', () => load(false));
+
+    load(true);
+  }
+
+  main();
+</script>

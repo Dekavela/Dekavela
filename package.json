@@ -6,8 +6,9 @@
     "node": ">=22.23.4"
   },
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
+    "sync": "node scripts/fetch-content.mjs",
+    "dev": "node scripts/fetch-content.mjs && astro dev",
+    "build": "node scripts/fetch-content.mjs && astro build",
     "preview": "astro preview",
     "astro": "astro"
   },

@@ -1,0 +1,50 @@
+// src/lib/data/types.ts
+export interface ScheduleItem {
+  time: string;
+  title: string;
+}
+
+export interface Category {
+  slug: string;
+  name: string;
+  description: string;
+}
+
+export interface RawEvent {
+  slug: string;
+  title: string;
+  summary: string;
+  description: string[];
+  start: string;
+  end?: string;
+  location: string;
+  cover?: string;
+  schedule?: ScheduleItem[];
+  organizers?: string[];
+  published: boolean;
+}
+
+export interface RawPost {
+  slug: string;
+  title: string;
+  description: string[];
+  author: string;
+  date: string;
+  category: string;
+  tags: string[];
+  image?: string;
+  thumb?: string;
+  width?: number;
+  height?: number;
+  alt?: string;
+  download?: string;
+  eventSlug?: string;
+  published: boolean;
+}
+
+export interface ContentSnapshot {
+  generatedAt: string;
+  categories: Category[];
+  events: RawEvent[];
+  posts: RawPost[];
+}

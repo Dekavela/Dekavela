@@ -11,7 +11,7 @@ export const likesAvailable = supabase !== null;
 const STORAGE_KEY = 'dekavela:client-id';
 let memoryId: string | null = null;
 
-function makeUuid(): string {
+export function makeUuid(): string {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   // crypto.randomUUID needs https; this fallback also works over http on a local network.
   const b = crypto.getRandomValues(new Uint8Array(16));

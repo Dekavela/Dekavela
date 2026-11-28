@@ -2,6 +2,7 @@
 // src/pages/account/index.astro
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHeader from '../../components/PageHeader.astro';
+import { url } from '../../lib/url';
 ---
 
 <BaseLayout title="Account — Dekavela" noindex>
@@ -45,6 +46,10 @@ import PageHeader from '../../components/PageHeader.astro';
           <div><dt>Email</dt><dd id="email"></dd></div>
           <div><dt>Role</dt><dd id="role"></dd></div>
         </dl>
+
+        <p id="admin-link-wrap" hidden>
+          <a class="btn" href={url('admin/')}>Open dashboard</a>
+        </p>
 
         <div class="bottom">
           <button class="btn btn--ghost" type="button" id="signout">Sign out</button>
@@ -182,6 +187,7 @@ import PageHeader from '../../components/PageHeader.astro';
         initials.hidden = false;
       }
       removeBtn.hidden = !profile.avatar_url;
+      $('admin-link-wrap').hidden = profile.role === 'user';
     };
     render();
 

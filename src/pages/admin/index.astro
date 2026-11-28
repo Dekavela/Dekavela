@@ -1,0 +1,171 @@
+---
+// src/pages/admin/index.astro
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import { url } from '../../lib/url';
+---
+
+<BaseLayout title="Dashboard — Dekavela" noindex>
+  <PageHeader eyebrow="Admin" title="Dashboard" />
+
+  <section class="section container">
+    <p id="loading" class="form-msg">Checking your access…</p>
+
+    <div id="denied" class="empty" hidden>
+      You do not have access to this area.
+      <a class="back-link" href={url()}>Back to the website</a>
+    </div>
+
+    <div id="panel" hidden>
+      <dl class="facts">
+        <div><dt>Your role</dt><dd id="role"></dd></div>
+        <div><dt>Permissions</dt><dd id="perm-count"></dd></div>
+      </dl>
+
+      <ul class="perm-list" id="perms" aria-label="Your permissions"></ul>
+
+      <ul class="sections">
+        <li id="sec-users" hidden>
+          <a href={url('admin/users/')}>
+            <span class="label">Users</span>
+            <span class="desc">View accounts and assign roles</span>
+          </a>
+        </li>
+        <li class="soon"><span class="label">Events</span><span class="desc">Phase 8</span></li>
+        <li id="sec-posts" hidden>
+          <a href={url('admin/posts/')}>
+            <span class="label">Posts</span>
+            <span class="desc">Create and edit gallery posts</span>
+          </a>
+        </li>
+        <li class="soon"><span class="label">Marketplace</span><span class="desc">Phase 8</span></li>
+      </ul>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .facts {
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: var(--space-3);
+  }
+  dt {
+    font-size: 0.75rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  dd {
+    margin: 0.3rem 0 0;
+    font-family: var(--font-display);
+    font-size: 1.6rem;
+  }
+  .back-link {
+    margin-left: var(--space-2);
+    border-bottom: 1px solid var(--color-text);
+  }
+  .sections {
+    list-style: none;
+    margin: var(--space-4) 0 0;
+    padding: 0;
+    border-top: 1px solid var(--color-text);
+  }
+  .sections li > a,
+  .sections li.soon {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding-block: var(--space-3);
+    border-bottom: 1px solid var(--color-line);
+  }
+  .sections li.soon {
+    color: var(--color-muted);
+  }
+  .label {
+    font-family: var(--font-display);
+    font-size: clamp(1.8rem, 4vw, 2.8rem);
+  }
+  .desc {
+    color: var(--color-muted);
+    text-align: right;
+  }
+  @media (max-width: 760px) {
+    .sections li > a,
+    .sections li.soon {
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+    .desc {
+      text-align: left;
+    }
+  }
+</style>
+
+<!-- is:global because the permission chips are created by JavaScript. -->
+<style is:global>
+  .perm-list {
+    list-style: none;
+    margin: var(--space-3) 0 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+  .perm-list li {
+    padding: 0.25rem 0.7rem;
+    border: 1px solid var(--color-line);
+    font-size: 0.78rem;
+    color: var(--color-muted);
+  }
+</style>
+
+<script>
+  import { authAvailable, getSession } from '../../lib/auth';
+  import { getMyAccess, can, roleLabel } from '../../lib/access';
+  import { url } from '../../lib/url';
+
+  const $ = (id: string) => document.getElementById(id) as HTMLElement;
+
+  async function main() {
+    const loading = $('loading');
+    const denied = $('denied');
+
+    if (!authAvailable) {
+      loading.hidden = true;
+      denied.hidden = false;
+      return;
+    }
+
+    if (!(await getSession())) {
+      location.replace(url('login/'));
+      return;
+    }
+
+    const access = await getMyAccess();
+    loading.hidden = true;
+
+    // Plain members and anyone whose role could not be read get no dashboard.
+    if (!access || access.role === 'user') {
+      denied.hidden = false;
+      return;
+    }
+
+    $('role').textContent = roleLabel(access.role);
+    $('perm-count').textContent = String(access.permissions.length);
+    $('perms').replaceChildren(
+      ...access.permissions.map((p) => {
+        const li = document.createElement('li');
+        li.textContent = p;
+        return li;
+      })
+    );
+    $('sec-users').hidden = !can(access, 'users.view');
+    $('sec-posts').hidden = !can(access, 'posts.edit');
+    $('panel').hidden = false;
+  }
+
+  main();
+</script>
