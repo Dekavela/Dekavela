@@ -55,11 +55,12 @@ const productData = {
 ---
 
 <BaseLayout
-  <JsonLd slot="head" data={productData} />
   title={`${product.name} — Dekavela`}
   description={product.description[0] ?? `${product.name} from the Dekavela marketplace.`}
   image={product.images[0]}
 >
+  <JsonLd slot="head" data={productData} />
+
   <article class="container product">
     <a class="back" href={url('marketplace/')}>← Back to marketplace</a>
 
