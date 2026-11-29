@@ -1,0 +1,591 @@
+---
+// src/pages/admin/events/edit/index.astro
+// One screen for new and existing events: /admin/events/edit/ (new) or ?id=<uuid> (existing).
+import BaseLayout from '../../../../layouts/BaseLayout.astro';
+import PageHeader from '../../../../components/PageHeader.astro';
+import { url } from '../../../../lib/url';
+---
+
+<BaseLayout title="Event editor — Dekavela" noindex>
+  <PageHeader eyebrow="Admin" title="Event editor" />
+
+  <section class="section container">
+    <p><a class="back" href={url('admin/events/')}>← All events</a></p>
+
+    <p id="loading" class="form-msg">Checking your access…</p>
+    <div id="denied" class="empty" hidden>You do not have access to this area.</div>
+    <p id="load-error" class="form-msg" role="status"></p>
+
+    <form id="event-form" class="editor" novalidate hidden>
+      <!-- Left: cover image -->
+      <div class="editor-media">
+        <div class="preview">
+          <img id="preview-img" alt="Preview of the cover image" hidden />
+          <span id="preview-ph" class="ph">No cover image yet</span>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn--ghost" type="button" id="btn-choose">Choose cover</button>
+          <button class="btn btn--ghost" type="button" id="btn-remove-cover" hidden>Remove cover</button>
+        </div>
+        <input id="file-cover" type="file" accept="image/*" hidden />
+        <p id="cover-info" class="hint-text">Landscape images (about 16:9) fit best.</p>
+      </div>
+
+      <!-- Right: details -->
+      <div class="editor-fields">
+        <div class="field">
+          <label for="f-title">Title</label>
+          <input id="f-title" type="text" maxlength="150" required />
+        </div>
+
+        <div class="field">
+          <label for="f-slug">Web address</label>
+          <input id="f-slug" type="text" maxlength="120" autocapitalize="none" autocomplete="off" spellcheck="false" />
+          <span class="hint" id="slug-hint">Becomes /events/your-address/. It cannot be changed after the first save.</span>
+        </div>
+
+        <div class="field">
+          <label for="f-summary">Summary</label>
+          <input id="f-summary" type="text" maxlength="300" />
+          <span class="hint">One sentence, shown on cards and link previews.</span>
+        </div>
+
+        <div class="field">
+          <label for="f-location">Location</label>
+          <input id="f-location" type="text" maxlength="150" autocomplete="off" />
+        </div>
+
+        <div class="field">
+          <label for="f-start">Starts (Jakarta time, WIB)</label>
+          <input id="f-start" type="datetime-local" required />
+        </div>
+
+        <div class="field">
+          <label for="f-end">Ends (optional)</label>
+          <input id="f-end" type="datetime-local" />
+          <span class="hint">If left empty, the event ends at the end of its start day.</span>
+        </div>
+        <p id="computed" class="hint-text" aria-live="polite"></p>
+
+        <div class="field">
+          <label for="f-organizers">Organizers</label>
+          <input id="f-organizers" type="text" autocomplete="off" />
+          <span class="hint">Separate with commas, for example: Event Division, Creative Division</span>
+        </div>
+
+        <div class="field" role="group" aria-labelledby="sched-label">
+          <span class="field-label" id="sched-label">Schedule (optional)</span>
+          <div id="sched-list" class="sched-list"></div>
+          <div><button class="btn btn--ghost" type="button" id="btn-add-row">Add row</button></div>
+        </div>
+
+        <div class="field">
+          <label for="f-description">Description</label>
+          <textarea id="f-description" maxlength="20000"></textarea>
+          <span class="hint">Leave a blank line between paragraphs.</span>
+        </div>
+
+        <div>
+          <p class="eyebrow">Status: <span id="status-label"></span></p>
+          <p id="msg" class="form-msg" role="status" aria-live="polite"></p>
+          <div class="btn-row">
+            <button class="btn" type="submit" id="btn-save">Save draft</button>
+            <button class="btn" type="button" id="btn-publish" hidden>Publish</button>
+            <button class="btn btn--ghost" type="button" id="btn-unpublish" hidden>Unpublish</button>
+            <button class="btn btn--danger" type="button" id="btn-delete" hidden>Delete</button>
+          </div>
+          <p class="hint-text">Published events appear on the public website after the next site rebuild.</p>
+        </div>
+      </div>
+    </form>
+  </section>
+</BaseLayout>
+
+<style>
+  .back {
+    font-size: 0.8rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  .back:hover {
+    color: var(--color-text);
+  }
+  .editor {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    gap: var(--space-5);
+    align-items: start;
+    margin-top: var(--space-3);
+  }
+  .editor-media {
+    display: grid;
+    gap: var(--space-3);
+    position: sticky;
+    top: calc(var(--header-h) + var(--space-3));
+  }
+  .editor-fields {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .preview {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: var(--color-line);
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+  }
+  .preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .ph {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: 1.4rem;
+    color: var(--color-muted);
+  }
+  @media (max-width: 900px) {
+    .editor {
+      grid-template-columns: 1fr;
+      gap: var(--space-4);
+    }
+    .editor-media {
+      position: static;
+    }
+  }
+</style>
+
+<script>
+  import { authAvailable, getSession, showMessage } from '../../../../lib/auth';
+  import { getMyAccess, can, type Access } from '../../../../lib/access';
+  import {
+    getEvent, createEvent, updateEvent, deleteEvent, uploadEventCover,
+    computeStatus, toJakartaInput, fromJakartaInput, parseList, eventError,
+    type EventRow, type EventInput, type ScheduleItem,
+  } from '../../../../lib/admin-events';
+  import { pathFromUrl, removeFiles } from '../../../../lib/admin-posts';
+  import { processImage, extensionFor, sizeLabel, imageError, type ImageVariants } from '../../../../lib/images';
+  import { makeUuid } from '../../../../lib/likes';
+  import { slugify } from '../../../../lib/text';
+  import { url } from '../../../../lib/url';
+
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+  const MAX_ROWS = 50;
+
+  type Target = 'draft' | 'published';
+
+  async function main() {
+    const loading = $('loading');
+    const denied = $('denied');
+
+    if (!authAvailable) {
+      loading.hidden = true;
+      denied.hidden = false;
+      return;
+    }
+    if (!(await getSession())) {
+      location.replace(url('login/'));
+      return;
+    }
+
+    const mine = await getMyAccess();
+    loading.hidden = true;
+
+    const idParam = new URLSearchParams(location.search).get('id');
+    if (!mine || !can(mine, 'events.edit') || (!idParam && !can(mine, 'events.create'))) {
+      denied.hidden = false;
+      return;
+    }
+    const access: Access = mine;
+    const loadError = $('load-error');
+
+    // ----- Load the event (when editing) -----
+    let current: EventRow | null = null;
+    if (idParam) {
+      try {
+        if (!UUID_RE.test(idParam)) throw new Error('bad_id');
+        current = await getEvent(idParam);
+      } catch {
+        showMessage(loadError, 'Could not load the editor. Please reload the page.', 'error');
+        return;
+      }
+      if (!current) {
+        showMessage(loadError, 'That event does not exist, or you cannot open it.', 'error');
+        return;
+      }
+    }
+
+    // ----- Elements -----
+    const form = $<HTMLFormElement>('event-form');
+    const f = {
+      title: $<HTMLInputElement>('f-title'),
+      slug: $<HTMLInputElement>('f-slug'),
+      summary: $<HTMLInputElement>('f-summary'),
+      location: $<HTMLInputElement>('f-location'),
+      start: $<HTMLInputElement>('f-start'),
+      end: $<HTMLInputElement>('f-end'),
+      organizers: $<HTMLInputElement>('f-organizers'),
+      description: $<HTMLTextAreaElement>('f-description'),
+    };
+    const msg = $('msg');
+    const computed = $('computed');
+    const saveBtn = $<HTMLButtonElement>('btn-save');
+    const publishBtn = $<HTMLButtonElement>('btn-publish');
+    const unpublishBtn = $<HTMLButtonElement>('btn-unpublish');
+    const deleteBtn = $<HTMLButtonElement>('btn-delete');
+    const chooseBtn = $<HTMLButtonElement>('btn-choose');
+    const removeCoverBtn = $<HTMLButtonElement>('btn-remove-cover');
+    const addRowBtn = $<HTMLButtonElement>('btn-add-row');
+    const fileCover = $<HTMLInputElement>('file-cover');
+    const previewImg = $<HTMLImageElement>('preview-img');
+    const previewPh = $('preview-ph');
+    const coverInfo = $('cover-info');
+    const schedList = $('sched-list');
+
+    // ----- State -----
+    const pending: { cover: ImageVariants | null; removeCover: boolean } = { cover: null, removeCover: false };
+    let dirty = false;
+    let busy = false;
+    let slugTouched = false;
+    let objectUrl: string | null = null;
+    const newId = makeUuid(); // used only when creating
+
+    // ----- Schedule builder -----
+    function refreshRowTools() {
+      const rows = Array.from(schedList.children);
+      rows.forEach((row, i) => {
+        (row.querySelector('[data-act="up"]') as HTMLButtonElement).disabled = i === 0;
+        (row.querySelector('[data-act="down"]') as HTMLButtonElement).disabled = i === rows.length - 1;
+      });
+      addRowBtn.disabled = rows.length >= MAX_ROWS;
+    }
+
+    function tool(act: string, label: string, aria: string) {
+      const b = document.createElement('button');
+      b.type = 'button'; // must not submit the form
+      b.className = 'mini-btn';
+      b.dataset.act = act;
+      b.textContent = label;
+      b.setAttribute('aria-label', aria);
+      return b;
+    }
+
+    function addRow(item: ScheduleItem = { time: '', title: '' }) {
+      const row = document.createElement('div');
+      row.className = 'sched-row';
+
+      const time = document.createElement('input');
+      time.type = 'text';
+      time.className = 'time-in';
+      time.maxLength = 20;
+      time.placeholder = '09:00';
+      time.value = item.time;
+      time.setAttribute('aria-label', 'Time');
+
+      const title = document.createElement('input');
+      title.type = 'text';
+      title.maxLength = 150;
+      title.placeholder = 'What happens';
+      title.value = item.title;
+      title.setAttribute('aria-label', 'Schedule item');
+
+      const tools = document.createElement('div');
+      tools.className = 'row-tools';
+      const up = tool('up', '↑', 'Move up');
+      const down = tool('down', '↓', 'Move down');
+      const del = tool('del', '✕', 'Remove row');
+
+      up.addEventListener('click', () => {
+        const prev = row.previousElementSibling;
+        if (prev) schedList.insertBefore(row, prev);
+        dirty = true;
+        refreshRowTools();
+      });
+      down.addEventListener('click', () => {
+        const next = row.nextElementSibling;
+        if (next) schedList.insertBefore(next, row);
+        dirty = true;
+        refreshRowTools();
+      });
+      del.addEventListener('click', () => {
+        row.remove();
+        dirty = true;
+        refreshRowTools();
+      });
+
+      tools.append(up, down, del);
+      row.append(time, title, tools);
+      schedList.append(row);
+      refreshRowTools();
+    }
+
+    /** Returns the filled rows, or null if a row has only one of its two fields. */
+    function readSchedule(): ScheduleItem[] | null {
+      const items: ScheduleItem[] = [];
+      for (const row of Array.from(schedList.children)) {
+        const [t, ti] = Array.from(row.querySelectorAll('input')) as HTMLInputElement[];
+        const time = t.value.trim();
+        const title = ti.value.trim();
+        if (!time && !title) continue;
+        if (!time || !title) return null;
+        items.push({ time, title });
+      }
+      return items;
+    }
+
+    addRowBtn.addEventListener('click', () => {
+      addRow();
+      dirty = true;
+      (schedList.lastElementChild?.querySelector('input') as HTMLInputElement | null)?.focus();
+    });
+
+    // ----- Rendering -----
+    function renderComputed() {
+      if (!f.start.value) {
+        computed.textContent = '';
+        return;
+      }
+      const t = computeStatus(
+        fromJakartaInput(f.start.value),
+        f.end.value ? fromJakartaInput(f.end.value) : null
+      );
+      computed.textContent = `On the website this event shows as: ${t.charAt(0).toUpperCase() + t.slice(1)}.`;
+    }
+
+    function renderPreview() {
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+        objectUrl = null;
+      }
+      let src: string | null = null;
+      if (pending.cover) {
+        objectUrl = URL.createObjectURL(pending.cover.display);
+        src = objectUrl;
+      } else if (!pending.removeCover && current?.cover_url) {
+        src = current.cover_url;
+      }
+      previewImg.hidden = !src;
+      previewPh.hidden = !!src;
+      if (src) previewImg.src = src;
+      removeCoverBtn.hidden = !src;
+      chooseBtn.textContent = src ? 'Replace cover' : 'Choose cover';
+    }
+
+    function renderButtons() {
+      const published = current?.status === 'published';
+      const canPublish = can(access, 'events.publish');
+      saveBtn.textContent = published ? 'Save changes' : 'Save draft';
+      saveBtn.dataset.target = published ? 'published' : 'draft';
+      publishBtn.hidden = published || !canPublish;
+      unpublishBtn.hidden = !published || !canPublish;
+      deleteBtn.hidden = !current || !can(access, 'events.delete');
+      $('status-label').textContent = !current ? 'New event' : published ? 'Published' : 'Draft';
+      f.slug.readOnly = !!current;
+      $('slug-hint').textContent = current
+        ? 'The web address is fixed after the first save.'
+        : 'Becomes /events/your-address/. It cannot be changed after the first save.';
+    }
+
+    function setBusy(on: boolean) {
+      busy = on;
+      [saveBtn, publishBtn, unpublishBtn, deleteBtn, chooseBtn, removeCoverBtn, addRowBtn].forEach(
+        (b) => (b.disabled = on)
+      );
+      if (!on) refreshRowTools();
+    }
+
+    function fillForm() {
+      f.title.value = current?.title ?? '';
+      f.slug.value = current?.slug ?? '';
+      f.summary.value = current?.summary ?? '';
+      f.location.value = current?.location ?? '';
+      f.start.value = current ? toJakartaInput(current.starts_at) : '';
+      f.end.value = current?.ends_at ? toJakartaInput(current.ends_at) : '';
+      f.organizers.value = (current?.organizers ?? []).join(', ');
+      f.description.value = current?.description ?? '';
+      schedList.replaceChildren();
+      (current?.schedule ?? []).forEach((item) => addRow(item));
+      refreshRowTools();
+      renderComputed();
+    }
+
+    fillForm();
+    renderPreview();
+    renderButtons();
+    form.hidden = false;
+    dirty = false;
+
+    // ----- Interactions -----
+    form.addEventListener('input', () => (dirty = true));
+    window.addEventListener('beforeunload', (ev) => {
+      if (dirty) ev.preventDefault();
+    });
+
+    f.start.addEventListener('input', renderComputed);
+    f.end.addEventListener('input', renderComputed);
+
+    f.title.addEventListener('input', () => {
+      if (!current && !slugTouched) f.slug.value = slugify(f.title.value).slice(0, 120);
+    });
+    f.slug.addEventListener('input', () => (slugTouched = true));
+
+    chooseBtn.addEventListener('click', () => fileCover.click());
+    fileCover.addEventListener('change', async () => {
+      const file = fileCover.files?.[0];
+      fileCover.value = '';
+      if (!file) return;
+      showMessage(msg, 'Preparing image…');
+      try {
+        const v = await processImage(file);
+        pending.cover = v;
+        pending.removeCover = false;
+        const portrait = v.width / v.height < 1.3;
+        coverInfo.textContent =
+          `${v.width}×${v.height} · ${sizeLabel(v.display)}` +
+          (portrait ? ' · This image is not very wide, so it will be cropped on the website.' : '');
+        dirty = true;
+        renderPreview();
+        showMessage(msg, '');
+      } catch (err) {
+        showMessage(msg, imageError(err), 'error');
+      }
+    });
+
+    removeCoverBtn.addEventListener('click', () => {
+      pending.cover = null;
+      pending.removeCover = !!current?.cover_url;
+      coverInfo.textContent = 'Landscape images (about 16:9) fit best.';
+      dirty = true;
+      renderPreview();
+    });
+
+    // ----- Saving -----
+    async function save(target: Target) {
+      if (busy) return;
+      showMessage(msg, '');
+
+      const title = f.title.value.trim();
+      const slug = current?.slug ?? f.slug.value.trim();
+      const organizers = parseList(f.organizers.value);
+      const schedule = readSchedule();
+
+      if (!title) return showMessage(msg, 'Please enter a title.', 'error');
+      if (!current) {
+        if (!SLUG_RE.test(slug) || slug.length > 120)
+          return showMessage(msg, 'The web address may only use lowercase letters, numbers and single hyphens.', 'error');
+        if (slug === 'archive')
+          return showMessage(msg, '"archive" is reserved. Choose a different web address.', 'error');
+      }
+      if (!f.start.value) return showMessage(msg, 'Please set the start date and time.', 'error');
+      if (f.end.value && fromJakartaInput(f.end.value) < fromJakartaInput(f.start.value))
+        return showMessage(msg, 'The end must not be before the start.', 'error');
+      if (organizers.length > 20) return showMessage(msg, 'Use at most 20 organizers.', 'error');
+      if (organizers.some((o) => o.length > 80))
+        return showMessage(msg, 'Each organizer name can be up to 80 characters.', 'error');
+      if (schedule === null)
+        return showMessage(msg, 'Every schedule row needs both a time and a title. Fill or remove the incomplete row.', 'error');
+      if (schedule.length > MAX_ROWS) return showMessage(msg, `Use at most ${MAX_ROWS} schedule rows.`, 'error');
+
+      setBusy(true);
+      showMessage(msg, 'Saving…');
+
+      const eventId = current?.id ?? newId;
+      const uploaded: string[] = []; // rolled back if the save fails
+      const obsolete: (string | null)[] = []; // deleted after a successful save
+
+      try {
+        let cover_url = current?.cover_url ?? null;
+
+        if (pending.removeCover && !pending.cover) {
+          obsolete.push(pathFromUrl(cover_url));
+          cover_url = null;
+        }
+        if (pending.cover) {
+          obsolete.push(pathFromUrl(cover_url));
+          const up = await uploadEventCover(eventId, pending.cover.display, extensionFor(pending.cover.display));
+          uploaded.push(up.path);
+          cover_url = up.url;
+        }
+
+        const row: EventInput = {
+          title,
+          summary: f.summary.value.trim(),
+          description: f.description.value.replace(/\r\n/g, '\n').trim(),
+          starts_at: fromJakartaInput(f.start.value),
+          ends_at: f.end.value ? fromJakartaInput(f.end.value) : null,
+          location: f.location.value.trim(),
+          cover_url,
+          schedule,
+          organizers,
+          status: target,
+        };
+
+        const saved = current
+          ? await updateEvent(current.id, row)
+          : await createEvent({ ...row, id: eventId, slug });
+
+        await removeFiles(obsolete); // old cover is no longer referenced
+
+        const wasNew = !current;
+        current = saved;
+        pending.cover = null;
+        pending.removeCover = false;
+        dirty = false;
+
+        if (wasNew) history.replaceState(null, '', `${location.pathname}?id=${saved.id}`);
+        fillForm();
+        renderPreview();
+        renderButtons();
+        showMessage(
+          msg,
+          target === 'published'
+            ? 'Saved and published. It appears on the site after the next rebuild.'
+            : 'Saved as a draft.',
+          'ok'
+        );
+      } catch (err) {
+        await removeFiles(uploaded); // nothing half-finished is left behind
+        showMessage(msg, eventError(err), 'error');
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      save((saveBtn.dataset.target as Target) ?? 'draft');
+    });
+    publishBtn.addEventListener('click', () => save('published'));
+    unpublishBtn.addEventListener('click', () => save('draft'));
+
+    deleteBtn.addEventListener('click', async () => {
+      if (!current || busy) return;
+      if (
+        !confirm(
+          `Delete “${current.title}”? Posts made for this event stay, but they are no longer linked to it. This cannot be undone.`
+        )
+      )
+        return;
+      setBusy(true);
+      showMessage(msg, 'Deleting…');
+      try {
+        const cover = pathFromUrl(current.cover_url);
+        await deleteEvent(current.id);
+        await removeFiles([cover]);
+        dirty = false;
+        location.replace(url('admin/events/'));
+      } catch (err) {
+        showMessage(msg, eventError(err), 'error');
+        setBusy(false);
+      }
+    });
+  }
+
+  main();
+</script>

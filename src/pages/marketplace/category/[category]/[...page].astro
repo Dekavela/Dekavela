@@ -1,0 +1,45 @@
+---
+// src/pages/marketplace/category/[category]/[...page].astro
+import type { InferGetStaticPropsType } from 'astro';
+import BaseLayout from '../../../../layouts/BaseLayout.astro';
+import ProductListing from '../../../../components/ProductListing.astro';
+import { getProductCategories, getProductsByCategory } from '../../../../lib/data/products';
+import { pageCount } from '../../../../lib/paginate';
+import { PRODUCT_PAGE_SIZE } from '../../../../lib/config';
+
+export function getStaticPaths() {
+  // Only categories that actually have products get pages.
+  return getProductCategories()
+    .filter((c) => c.count > 0)
+    .flatMap((category) => {
+      const products = getProductsByCategory(category.slug);
+      const total = pageCount(products.length, PRODUCT_PAGE_SIZE);
+      return Array.from({ length: total }, (_, i) => ({
+        params: {
+          category: category.slug,
+          page: i === 0 ? undefined : `page/${i + 1}`,
+        },
+        props: { category, products },
+      }));
+    });
+}
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+const { category, products } = Astro.props as Props;
+
+const page = Astro.params.page ? Number(Astro.params.page.split('/')[1]) : 1;
+---
+
+<BaseLayout
+  title={`${category.name} — Marketplace — Dekavela`}
+  description={`${category.name} from the Dekavela marketplace.`}
+>
+  <ProductListing
+    products={products}
+    page={page}
+    basePath={`marketplace/category/${category.slug}/`}
+    eyebrow="Category"
+    title={category.name}
+    activeCategory={category.slug}
+  />
+</BaseLayout>

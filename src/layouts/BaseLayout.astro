@@ -14,8 +14,9 @@ import { site } from '../lib/site';
 interface Props {
   title?: string;
   description?: string;
-  image?: string; // path inside /public, e.g. 'images/gallery/poster.webp'
+  image?: string; // full address, or a path inside /public
   noindex?: boolean;
+  lang?: string; // 'en' for now; the language switcher will set 'id' later
 }
 
 const {
@@ -23,16 +24,34 @@ const {
   description = 'Digital platform of the DKV student organization.',
   image,
   noindex = false,
+  lang = 'en',
 } = Astro.props;
 
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const ogImage = image ? new URL(url(image), Astro.site).href : undefined;
+const sitemap = new URL(url('sitemap.xml'), Astro.site).href;
+
+// Content Security Policy. Production only: the dev server needs inline scripts and websockets.
+// If anything on the live site is blocked, the browser console names the rule. To switch the
+// policy off, delete the one <meta http-equiv="Content-Security-Policy"> line below.
+const csp = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://*.supabase.co",
+  "font-src 'self' data:",
+  "connect-src 'self' https://*.supabase.co https://api.github.com",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
 ---
 
 <!doctype html>
-<html lang="id">
+<html lang={lang}>
   <head>
     <meta charset="utf-8" />
+    {import.meta.env.PROD && <meta http-equiv="Content-Security-Policy" content={csp} />}
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#fafaf8" />
     <title>{title}</title>
@@ -40,15 +59,19 @@ const ogImage = image ? new URL(url(image), Astro.site).href : undefined;
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
     <link rel="icon" type="image/svg+xml" href={url('favicon.svg')} />
+    <link rel="sitemap" type="application/xml" href={sitemap} />
 
     <!-- Link previews (WhatsApp, Instagram, Telegram, X, ...) -->
     <meta property="og:site_name" content={site.name} />
     <meta property="og:type" content="website" />
+    <meta property="og:locale" content={lang === 'id' ? 'id_ID' : 'en_US'} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical.href} />
     {ogImage && <meta property="og:image" content={ogImage} />}
     <meta name="twitter:card" content={ogImage ? 'summary_large_image' : 'summary'} />
+
+    <slot name="head" />
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>

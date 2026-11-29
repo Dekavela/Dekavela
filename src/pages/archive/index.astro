@@ -141,7 +141,7 @@ const tags = getTags().slice(0, 20);
 <script>
   import { normalizeSearch } from '../../lib/text';
 
-  type Entry = { type: 'post' | 'event'; title: string; url: string; meta: string; text: string };
+  type Entry = { type: 'post' | 'event' | 'product'; title: string; url: string; meta: string; text: string };
 
   const form = document.getElementById('search-form') as HTMLFormElement | null;
   const input = document.getElementById('q') as HTMLInputElement | null;
@@ -176,7 +176,7 @@ const tags = getTags().slice(0, 20);
 
     const kind = document.createElement('span');
     kind.className = 'kind';
-    kind.textContent = e.type === 'event' ? 'Event' : 'Post';
+    kind.textContent = e.type === 'event' ? 'Event' : e.type === 'product' ? 'Product' : 'Post';
 
     const name = document.createElement('span');
     name.className = 'name';

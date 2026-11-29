@@ -1,0 +1,101 @@
+---
+// src/components/ProductCard.astro
+import { url } from '../lib/url';
+import { formatPrice, AVAILABILITY, labelOf } from '../lib/product-meta';
+import type { DkvProduct } from '../lib/data/products';
+
+interface Props {
+  product: DkvProduct;
+  eager?: boolean;
+}
+const { product, eager = false } = Astro.props;
+
+const src = product.thumbs[0] ?? product.images[0];
+const soldOut = product.availability === 'sold_out';
+const showBadge = product.availability !== 'available';
+// Stable placeholder tint per product (0–3).
+const tone = [...product.slug].reduce((n, c) => n + c.charCodeAt(0), 0) % 4;
+---
+
+<article class:list={['product-card', { sold: soldOut }]}>
+  <a href={url(`marketplace/${product.slug}/`)}>
+    <div class={`frame tone-${tone}`}>
+      {src ? (
+        <img src={url(src)} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" width="640" height="800" />
+      ) : (
+        <div class="ph" aria-hidden="true"><span>{product.name}</span></div>
+      )}
+      {showBadge && <span class="badge">{labelOf(AVAILABILITY, product.availability)}</span>}
+    </div>
+    <p class="eyebrow cat">{product.categoryName}</p>
+    <h3>{product.name}</h3>
+    <p class="price">{formatPrice(product.priceIdr)}</p>
+  </a>
+</article>
+
+<style>
+  .frame {
+    position: relative;
+    aspect-ratio: 4 / 5;
+    overflow: hidden;
+    background: var(--color-line);
+  }
+  .tone-0 { background: #efede8; }
+  .tone-1 { background: #e8e6e0; }
+  .tone-2 { background: #f1ece4; }
+  .tone-3 { background: #e5e7e4; }
+
+  .frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 600ms var(--ease), opacity var(--duration) var(--ease);
+  }
+  .sold .frame img {
+    opacity: 0.5;
+  }
+  .ph {
+    height: 100%;
+    display: flex;
+    align-items: flex-end;
+    padding: var(--space-2);
+  }
+  .ph span {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: clamp(1.1rem, 4.5vw, 1.8rem);
+    line-height: 1.1;
+    color: var(--color-muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 5;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  @media (hover: hover) {
+    a:hover .frame img { transform: scale(1.04); }
+  }
+  .badge {
+    position: absolute;
+    top: var(--space-1);
+    left: var(--space-1);
+    padding: 0.25rem 0.7rem;
+    background: var(--color-surface);
+    border: 1px solid var(--color-text);
+    font-size: 0.68rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+  .cat {
+    margin-top: var(--space-2);
+    font-size: 0.68rem;
+  }
+  h3 {
+    margin-top: 0.3rem;
+    font-size: clamp(1.15rem, 3.4vw, 1.5rem);
+  }
+  .price {
+    margin-top: 0.3rem;
+    color: var(--color-muted);
+    font-size: 0.95rem;
+  }
+</style>

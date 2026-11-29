@@ -1,0 +1,79 @@
+---
+// src/pages/privacy/index.astro
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import { site } from '../../lib/site';
+
+const updated = 'November 2026';
+---
+
+<BaseLayout title="Privacy — Dekavela" description="What this website stores about you, and why.">
+  <PageHeader
+    eyebrow="Privacy"
+    title="Your data, plainly"
+    lead={`What the ${site.name} website stores about you. Last updated ${updated}.`}
+  />
+
+  <section class="section container prose">
+    <h2>Just browsing</h2>
+    <p>
+      You can read everything on this site without an account. We do not run analytics, advertising or tracking
+      tools, and we do not set cookies. The site is hosted on GitHub Pages and its pictures are served from Supabase,
+      so both services receive the usual technical details of a request, such as your IP address, under their own
+      policies.
+    </p>
+
+    <h2>Accounts (optional)</h2>
+    <p>
+      If you create an account we store your email address, a display name, your role on the site and, if you add
+      one, a profile photo. We never store your password: the sign-in service keeps only a one-way scrambled version
+      of it. Emails such as sign-up confirmations and password resets are sent through an email service on our
+      behalf. People with administrator access can see the email address, display name and role of every account.
+    </p>
+
+    <h2>Likes</h2>
+    <p>
+      When you like a work, we store which work it was together with a random code that your browser generates. The
+      code is not linked to your name or email. To stop abuse we also keep short-lived counters that use a hashed
+      form of your network address. They are cleaned up automatically after about a day.
+    </p>
+
+    <h2>What is saved in your browser</h2>
+    <p>
+      Your browser stores the random like code and, while you are signed in, your sign-in session. Clearing your
+      browser data removes both.
+    </p>
+
+    <h2>Orders</h2>
+    <p>
+      The marketplace has no online checkout. When you press an order button you message us through WhatsApp,
+      Instagram or email, and that service's own privacy rules apply to the conversation. We use what you send only
+      to answer your order.
+    </p>
+
+    <h2>Your choices</h2>
+    <p>
+      To see, correct or delete your account, email <a href={`mailto:${site.email}`}>{site.email}</a>. Deleting an
+      account removes your profile and photo. Likes are anonymous, so they cannot be matched to an account.
+    </p>
+  </section>
+</BaseLayout>
+
+<style>
+  .prose {
+    max-width: 46rem;
+    margin-inline: 0;
+  }
+  .prose h2 {
+    margin-top: var(--space-4);
+    font-size: clamp(1.6rem, 3vw, 2.2rem);
+  }
+  .prose p {
+    margin-top: var(--space-1);
+    color: var(--color-muted);
+  }
+  .prose a {
+    border-bottom: 1px solid var(--color-text);
+    color: var(--color-text);
+  }
+</style>

@@ -142,7 +142,7 @@ export function contentError(err: unknown): string {
 
   if (msg.includes('not_allowed')) return 'You do not have permission to do that.';
   if (msg.includes('slug_locked')) return 'The web address cannot be changed after the first save.';
-  if (msg.includes('not_saved')) return 'Not saved. You may not have permission, or the post no longer exists.';
+  if (msg.includes('not_saved')) return 'Not saved. You may not have permission, or the item no longer exists.';
 
   switch (e?.code) {
     case '23505':

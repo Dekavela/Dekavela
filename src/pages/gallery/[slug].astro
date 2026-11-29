@@ -37,6 +37,7 @@ const ratio = post.width && post.height ? `${post.width} / ${post.height}` : '4 
             alt={post.alt ?? post.title}
             width={post.width}
             height={post.height}
+            fetchpriority="high"
           />
         ) : (
           <div class="ph" aria-hidden="true"><span>{post.title}</span></div>

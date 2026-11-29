@@ -1,0 +1,28 @@
+---
+// src/pages/marketplace/index.astro
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import ProductListing from '../../components/ProductListing.astro';
+import { getAllProducts } from '../../lib/data/products';
+
+const products = getAllProducts();
+---
+
+<BaseLayout
+  title="Marketplace — Dekavela"
+  description="Merchandise, stickers and creative services by Dekavela."
+>
+  <ProductListing
+    products={products}
+    page={1}
+    basePath="marketplace/"
+    eyebrow="Marketplace"
+    title="From our members"
+    lead="Order by message. We confirm availability, payment and delivery with you directly."
+  />
+</BaseLayout>
+
+<style>
+  .actions {
+    margin-top: var(--space-3);
+  }
+</style>

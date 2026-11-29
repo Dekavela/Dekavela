@@ -1,0 +1,302 @@
+---
+// src/pages/marketplace/[slug].astro
+import type { InferGetStaticPropsType } from 'astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import ProductCard from '../../components/ProductCard.astro';
+import ShareButton from '../../components/ShareButton.astro';
+import { url } from '../../lib/url';
+import { getAllProducts, getRelatedProducts } from '../../lib/data/products';
+import { orderAction } from '../../lib/contact';
+import { formatPrice, AVAILABILITY, labelOf } from '../../lib/product-meta';
+
+export function getStaticPaths() {
+  return getAllProducts().map((product) => ({
+    params: { slug: product.slug },
+    props: { product },
+  }));
+}
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+const { product } = Astro.props as Props;
+
+// The full web address goes into the pre-filled message the buyer sends.
+const pageUrl = new URL(url(`marketplace/${product.slug}/`), Astro.site).href;
+const action = orderAction(product, pageUrl);
+const related = getRelatedProducts(product, 4);
+const soldOut = product.availability === 'sold_out';
+const price = formatPrice(product.priceIdr);
+import JsonLd from '../../components/JsonLd.astro';
+
+const availabilityUrl = {
+  available: 'https://schema.org/InStock',
+  preorder: 'https://schema.org/PreOrder',
+  sold_out: 'https://schema.org/SoldOut',
+}[product.availability];
+
+const productData = {
+  '@context': 'https://schema.org',
+  '@type': 'Product',
+  name: product.name,
+  description: product.description.join(' ') || undefined,
+  image: product.images.length ? product.images : undefined,
+  category: product.categoryName,
+  url: pageUrl,
+  offers:
+    product.priceIdr === undefined
+      ? undefined
+      : {
+          '@type': 'Offer',
+          priceCurrency: 'IDR',
+          price: String(product.priceIdr),
+          availability: availabilityUrl,
+          url: pageUrl,
+        },
+};
+---
+
+<BaseLayout
+  <JsonLd slot="head" data={productData} />
+  title={`${product.name} — Dekavela`}
+  description={product.description[0] ?? `${product.name} from the Dekavela marketplace.`}
+  image={product.images[0]}
+>
+  <article class="container product">
+    <a class="back" href={url('marketplace/')}>← Back to marketplace</a>
+
+    <div class="layout">
+      <div class="gallery">
+        <div class="main">
+          {product.images[0] ? (
+            <img id="main-img" src={url(product.images[0])} alt={product.name} fetchpriority="high" />
+          ) : (
+            <div class="ph" aria-hidden="true"><span>{product.name}</span></div>
+          )}
+        </div>
+
+        {product.images.length > 1 && (
+          <ul class="thumbs" aria-label="More images">
+            {product.images.map((img, i) => (
+              <li>
+                <button
+                  type="button"
+                  class="thumb"
+                  data-full={url(img)}
+                  aria-label={`Show image ${i + 1}`}
+                  aria-pressed={i === 0 ? 'true' : 'false'}
+                >
+                  <img src={url(product.thumbs[i] ?? img)} alt="" loading="lazy" width="80" height="100" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div class="info">
+        <a class="eyebrow cat" href={url(`marketplace/category/${product.category}/`)}>
+          {product.categoryName}
+        </a>
+        <h1>{product.name}</h1>
+
+        <p class="price">{price}</p>
+        <p class="avail">
+          <span class={`dot ${product.availability}`} aria-hidden="true"></span>
+          {labelOf(AVAILABILITY, product.availability)}
+        </p>
+
+        {product.description.length > 0 && (
+          <div class="text">
+            {product.description.map((p) => <p>{p}</p>)}
+          </div>
+        )}
+
+        <div class="order">
+          {soldOut ? (
+            <span class="btn btn--ghost off" aria-disabled="true">Sold out</span>
+          ) : (
+            <a
+              class="btn"
+              href={action.href}
+              target={action.external ? '_blank' : undefined}
+              rel={action.external ? 'noopener' : undefined}
+            >
+              {action.label}
+            </a>
+          )}
+          <p class="note">
+            No online payment. We reply to your message with availability, payment and delivery details.
+          </p>
+        </div>
+
+        <div class="share-row">
+          <ShareButton title={product.name} text={`${product.name} — ${price}`} />
+        </div>
+      </div>
+    </div>
+  </article>
+
+  {related.length > 0 && (
+    <section class="container related">
+      <h2>More in {product.categoryName}</h2>
+      <div class="post-grid">
+        {related.map((p) => <ProductCard product={p} />)}
+      </div>
+    </section>
+  )}
+</BaseLayout>
+
+<style>
+  .product {
+    padding-block: var(--space-4) var(--space-5);
+  }
+  .back {
+    font-size: 0.8rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  .back:hover { color: var(--color-text); }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 3fr 2fr;
+    gap: var(--space-5);
+    margin-top: var(--space-4);
+    align-items: start;
+  }
+  .main {
+    aspect-ratio: 4 / 5;
+    background: var(--color-line);
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+  }
+  .main img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .ph {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: flex-end;
+    padding: var(--space-3);
+    background: linear-gradient(135deg, #efede8, #e2dfd8);
+  }
+  .ph span {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: clamp(2rem, 6vw, 4rem);
+    line-height: 1.05;
+    color: var(--color-muted);
+  }
+
+  .thumbs {
+    list-style: none;
+    margin: var(--space-1) 0 0;
+    padding: 0;
+    display: flex;
+    gap: var(--space-1);
+    overflow-x: auto;
+  }
+  .thumb {
+    display: block;
+    padding: 0;
+    border: 1px solid var(--color-line);
+    background: var(--color-line);
+    cursor: pointer;
+    flex: none;
+  }
+  .thumb img {
+    width: 80px;
+    height: 100px;
+    object-fit: cover;
+  }
+  .thumb[aria-pressed='true'] {
+    border-color: var(--color-text);
+  }
+
+  .info {
+    position: sticky;
+    top: calc(var(--header-h) + var(--space-3));
+  }
+  h1 {
+    margin-top: var(--space-1);
+    font-size: clamp(2.2rem, 5vw, 4rem);
+  }
+  .price {
+    margin-top: var(--space-3);
+    font-family: var(--font-display);
+    font-size: 2rem;
+  }
+  .avail {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.3rem;
+    color: var(--color-muted);
+    font-size: 0.9rem;
+  }
+  .dot {
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 50%;
+    border: 1px solid var(--color-text);
+  }
+  .dot.available { background: var(--color-text); }
+  .dot.preorder { background: var(--color-line); }
+  .dot.sold_out { background: transparent; border-color: var(--color-muted); }
+
+  .text {
+    display: grid;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+    color: var(--color-muted);
+    font-size: 1.05rem;
+  }
+  .order {
+    margin-top: var(--space-4);
+  }
+  .off {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+  .note {
+    margin-top: var(--space-2);
+    max-width: 44ch;
+    color: var(--color-muted);
+    font-size: 0.85rem;
+  }
+  .share-row {
+    margin-top: var(--space-3);
+  }
+
+  .related { padding-bottom: var(--space-4); }
+  .related h2 {
+    font-size: clamp(2rem, 4vw, 3rem);
+    margin-bottom: var(--space-3);
+  }
+
+  @media (max-width: 900px) {
+    .layout {
+      grid-template-columns: 1fr;
+      gap: var(--space-4);
+    }
+    .info { position: static; }
+  }
+</style>
+
+<script>
+  // Clicking a thumbnail swaps the large picture.
+  const main = document.getElementById('main-img') as HTMLImageElement | null;
+  const thumbs = Array.from(document.querySelectorAll<HTMLButtonElement>('.thumb'));
+
+  thumbs.forEach((thumb) =>
+    thumb.addEventListener('click', () => {
+      if (!main || !thumb.dataset.full) return;
+      main.src = thumb.dataset.full;
+      thumbs.forEach((t) => t.setAttribute('aria-pressed', String(t === thumb)));
+    })
+  );
+</script>

@@ -18,7 +18,7 @@ function computeStatus(e: RawEvent, now: Date): EventStatus {
   return 'completed';
 }
 
-function load(): DkvEvent[] {
+function build(): DkvEvent[] {
   const now = new Date();
   return rawEvents
     .filter((e) => e.published)
@@ -29,11 +29,15 @@ function load(): DkvEvent[] {
     }));
 }
 
+// Built once per site build, so every page sees the same data and the work is not repeated.
+let cache: DkvEvent[] | null = null;
+const load = () => (cache ??= build());
+
 const byStartAsc = (a: DkvEvent, b: DkvEvent) =>
   new Date(a.start).getTime() - new Date(b.start).getTime();
 
 export function getAllEvents(): DkvEvent[] {
-  return load().sort(byStartAsc);
+  return [...load()].sort(byStartAsc);
 }
 
 export function getEventBySlug(slug: string): DkvEvent | undefined {

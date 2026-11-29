@@ -1,0 +1,33 @@
+---
+// src/pages/marketplace/page/[page].astro
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import ProductListing from '../../../components/ProductListing.astro';
+import { getAllProducts } from '../../../lib/data/products';
+import { pageCount } from '../../../lib/paginate';
+import { PRODUCT_PAGE_SIZE } from '../../../lib/config';
+
+export function getStaticPaths() {
+  const total = pageCount(getAllProducts().length, PRODUCT_PAGE_SIZE);
+  // Page 1 lives at /marketplace/, so this route only builds pages 2..N.
+  return Array.from({ length: total - 1 }, (_, i) => ({
+    params: { page: String(i + 2) },
+  }));
+}
+
+const page = Number(Astro.params.page);
+const products = getAllProducts();
+---
+
+<BaseLayout
+  title={`Marketplace, page ${page} — Dekavela`}
+  description="Merchandise, stickers and creative services by Dekavela."
+>
+  <ProductListing
+    products={products}
+    page={page}
+    basePath="marketplace/"
+    eyebrow="Marketplace"
+    title="From our members"
+    lead="Order by message. We confirm availability, payment and delivery with you directly."
+  />
+</BaseLayout>

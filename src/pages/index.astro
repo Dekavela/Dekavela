@@ -6,14 +6,31 @@ import { url } from '../lib/url';
 import { organization as org } from '../data/organization';
 import PostCard from '../components/PostCard.astro';
 import { getRecentPosts } from '../lib/data/posts';
+import ProductCard from '../components/ProductCard.astro';
+import { getFeaturedProducts } from '../lib/data/products';
+import JsonLd from '../components/JsonLd.astro';
+import { site, socials } from '../lib/site';
+
+const orgData = {
+  '@context': 'https://schema.org',
+  '@type': 'Organization',
+  name: site.name,
+  description: site.tagline,
+  url: new URL(url(), Astro.site).href,
+  email: site.email,
+  sameAs: socials.map((s) => s.href).filter((h) => h.startsWith('https://')),
+};
+
 const recentPosts = getRecentPosts(4);
+const featured = getFeaturedProducts(4);
 ---
 
 <BaseLayout title="Dekavela — DKV Organization">
+  <JsonLd slot="head" data={orgData} />
   <!-- Hero -->
   <section class="hero container">
     <p class="eyebrow">{org.department}</p>
-    <h1>Where design <em>takes form.</em></h1>
+    <h1>Lorem ipsum <em>omak.</em></h1>
     <p class="lead">{org.intro}</p>
     <div class="actions">
       <a class="btn" href={url('about/')}>About us</a>
@@ -67,6 +84,21 @@ const recentPosts = getRecentPosts(4);
     </div>
   </section>
   
+  <!-- From the shop (only when something is featured) -->
+  {featured.length > 0 && (
+    <section class="section container">
+      <SectionHeading
+        eyebrow="Marketplace"
+        title="From the shop"
+        href={url('marketplace/')}
+        linkLabel="View marketplace"
+      />
+      <div class="post-grid">
+        {featured.map((p) => <ProductCard product={p} />)}
+      </div>
+    </section>
+  )}
+
   <!-- Explore (links go live in later phases) -->
   <section class="section container">
     <SectionHeading eyebrow="Explore" title="Everything in one place" />

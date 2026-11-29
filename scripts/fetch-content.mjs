@@ -58,10 +58,11 @@ const paragraphs = (text) =>
     .filter(Boolean);
 
 try {
-  const [categories, events, posts] = await Promise.all([
+  const [categories, events, posts, products] = await Promise.all([
     fetchAll('categories', 'select=slug,name,description&order=sort_order,slug'),
     fetchAll('events', 'select=*&status=eq.published&order=id'),
     fetchAll('posts', 'select=*,event:events(slug)&status=eq.published&order=id'),
+    fetchAll('products', 'select=*&status=eq.published&order=id'),
   ]);
 
   const snapshot = {
@@ -97,12 +98,27 @@ try {
       eventSlug: p.event?.slug ?? undefined, // a draft event is not linked
       published: true,
     })),
+    products: products.map((p) => ({
+      slug: p.slug,
+      name: p.name,
+      description: paragraphs(p.description),
+      priceIdr: p.price_idr ?? undefined,
+      category: p.category,
+      availability: p.availability,
+      images: p.image_urls ?? [],
+      thumbs: p.thumb_urls ?? [],
+      contactType: p.contact_type ?? undefined,
+      contactValue: p.contact_value ?? undefined,
+      featured: !!p.featured,
+      date: toJakarta(p.created_at),
+    })),
   };
 
   await mkdir(OUT_DIR, { recursive: true });
   await writeFile(OUT, JSON.stringify(snapshot, null, 2));
   console.log(
-    `[content] ${snapshot.categories.length} categories, ${snapshot.events.length} events, ${snapshot.posts.length} posts`
+    `[content] ${snapshot.categories.length} categories, ${snapshot.events.length} events, ` +
+      `${snapshot.posts.length} posts, ${snapshot.products.length} products`
   );
 } catch (err) {
   bail(`Could not read content from Supabase: ${err.message}`);

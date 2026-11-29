@@ -38,7 +38,7 @@ const year = new Date().getFullYear();
   </div>
 
   <div class="container legal">
-    <p>© {year} {site.name}. All rights reserved.</p>
+    <p>© {year} {site.name}. All rights reserved. <a class="privacy" href={url('privacy/')}>Privacy</a></p>
   </div>
 </footer>
 
@@ -85,6 +85,11 @@ const year = new Date().getFullYear();
     color: var(--color-muted);
   }
 
+  .privacy {
+    margin-left: var(--space-2);
+    border-bottom: 1px solid currentColor;
+  }
+  
   @media (max-width: 760px) {
     .grid {
       grid-template-columns: 1fr 1fr;

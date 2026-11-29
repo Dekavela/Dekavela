@@ -35,7 +35,7 @@ function validate() {
 }
 validate();
 
-function load(): DkvPost[] {
+function build(): DkvPost[] {
   return rawPosts
     .filter((p) => p.published)
     .map((p) => ({
@@ -47,6 +47,9 @@ function load(): DkvPost[] {
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 }
 
+// Built once per site build, so every page sees the same data and the work is not repeated.
+let cache: DkvPost[] | null = null;
+const load = () => (cache ??= build());
 export const getAllPosts = () => load();
 export const getRecentPosts = (limit = 4) => load().slice(0, limit);
 export const getPostBySlug = (slug: string) => load().find((p) => p.slug === slug);

@@ -1,0 +1,24 @@
+---
+// src/pages/404.astro
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHeader from '../components/PageHeader.astro';
+import { url } from '../lib/url';
+---
+
+<BaseLayout title="Page not found — Dekavela" noindex>
+  <PageHeader
+    eyebrow="Error 404"
+    title="Page not found"
+    lead="That page does not exist, or it has moved. Try one of these instead."
+  />
+
+  <section class="section container">
+    <nav class="filter-chips filter-chips--wrap" aria-label="Useful pages">
+      <a href={url()}>Home</a>
+      <a href={url('events/')}>Events</a>
+      <a href={url('gallery/')}>Gallery</a>
+      <a href={url('marketplace/')}>Marketplace</a>
+      <a href={url('archive/')}>Search the archive</a>
+    </nav>
+  </section>
+</BaseLayout>

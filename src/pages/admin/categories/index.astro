@@ -1,0 +1,266 @@
+---
+// src/pages/admin/categories/index.astro
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import PageHeader from '../../../components/PageHeader.astro';
+import { url } from '../../../lib/url';
+---
+
+<BaseLayout title="Categories — Dekavela" noindex>
+  <PageHeader eyebrow="Admin" title="Categories" lead="The categories used to organize the gallery." />
+
+  <section class="section container">
+    <p><a class="back" href={url('admin/')}>← Dashboard</a></p>
+
+    <p id="loading" class="form-msg">Checking your access…</p>
+    <div id="denied" class="empty" hidden>You do not have access to this area.</div>
+
+    <div id="panel" hidden>
+      <form id="add-form" class="add-box form" novalidate>
+        <h2>Add a category</h2>
+        <div class="field">
+          <label for="c-name">Name</label>
+          <input id="c-name" type="text" maxlength="60" autocomplete="off" required />
+        </div>
+        <div class="field">
+          <label for="c-slug">Web address</label>
+          <input id="c-slug" type="text" maxlength="60" autocapitalize="none" autocomplete="off" spellcheck="false" />
+          <span class="hint">Becomes /gallery/category/your-address/. It cannot be changed later.</span>
+        </div>
+        <div class="field">
+          <label for="c-desc">Description</label>
+          <input id="c-desc" type="text" maxlength="300" autocomplete="off" />
+        </div>
+        <div><button class="btn" type="submit" id="add-btn">Add category</button></div>
+      </form>
+
+      <p id="msg" class="form-msg" role="status" aria-live="polite"></p>
+      <ul id="cats" class="admin-list"></ul>
+      <p class="hint-text">
+        Categories appear on the public site after the next rebuild. Tags need no setup: add them to a post and they
+        appear automatically.
+      </p>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .back {
+    font-size: 0.8rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  .back:hover {
+    color: var(--color-text);
+  }
+  .add-box {
+    margin-top: var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--color-line);
+    max-width: 34rem;
+  }
+  .add-box h2 {
+    font-size: 1.8rem;
+  }
+</style>
+
+<!-- is:global because the rows are created by JavaScript. -->
+<style is:global>
+  .cat-row {
+    grid-template-columns: 1fr;
+  }
+  .cat-row .slug {
+    display: block;
+    margin-bottom: 0.4rem;
+    color: var(--color-muted);
+    font-size: 0.8rem;
+    overflow-wrap: anywhere;
+  }
+  .cat-row .row-msg {
+    min-height: 1.2em;
+    font-size: 0.85rem;
+    color: var(--color-muted);
+  }
+</style>
+
+<script>
+  import { authAvailable, getSession, showMessage } from '../../../lib/auth';
+  import { getMyAccess, can } from '../../../lib/access';
+  import {
+    listCategories, createCategory, updateCategory, deleteCategory, categoryError, type CategoryRow,
+  } from '../../../lib/admin-categories';
+  import { slugify } from '../../../lib/text';
+  import { url } from '../../../lib/url';
+
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+  const list = $('cats');
+  const msg = $('msg');
+
+  function field(label: string, value: string, type: string, max?: number) {
+    const input = document.createElement('input');
+    input.type = type;
+    input.value = value;
+    input.setAttribute('aria-label', label);
+    if (max) input.maxLength = max;
+    return input;
+  }
+
+  function makeRow(c: CategoryRow): HTMLLIElement {
+    const li = document.createElement('li');
+    li.className = 'admin-row cat-row';
+
+    const slug = document.createElement('span');
+    slug.className = 'slug';
+    slug.textContent = `/gallery/category/${c.slug}/`; // textContent, never innerHTML
+
+    const fields = document.createElement('div');
+    fields.className = 'cat-fields';
+    const name = field('Name', c.name, 'text', 60);
+    const desc = field('Description', c.description, 'text', 300);
+    const order = field('Order', String(c.sort_order), 'number');
+    order.step = '1';
+    fields.append(name, desc, order);
+
+    const buttons = document.createElement('div');
+    buttons.className = 'btn-row';
+    const save = document.createElement('button');
+    save.type = 'button';
+    save.className = 'btn';
+    save.textContent = 'Save';
+    save.disabled = true;
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'btn btn--danger';
+    del.textContent = 'Delete';
+    buttons.append(save, del);
+
+    const rowMsg = document.createElement('p');
+    rowMsg.className = 'row-msg';
+    rowMsg.setAttribute('role', 'status');
+
+    const changed = () =>
+      name.value.trim() !== c.name || desc.value.trim() !== c.description || order.value !== String(c.sort_order);
+    [name, desc, order].forEach((el) =>
+      el.addEventListener('input', () => {
+        save.disabled = !changed();
+        rowMsg.textContent = '';
+      })
+    );
+
+    save.addEventListener('click', async () => {
+      const newName = name.value.trim();
+      const newOrder = Number(order.value);
+      if (!newName) {
+        rowMsg.textContent = 'The name cannot be empty.';
+        return;
+      }
+      if (!Number.isInteger(newOrder)) {
+        rowMsg.textContent = 'The order must be a whole number.';
+        return;
+      }
+      save.disabled = true;
+      rowMsg.textContent = 'Saving…';
+      try {
+        await updateCategory(c.slug, { name: newName, description: desc.value.trim(), sort_order: newOrder });
+        c.name = newName;
+        c.description = desc.value.trim();
+        c.sort_order = newOrder;
+        rowMsg.textContent = 'Saved.';
+      } catch (err) {
+        rowMsg.textContent = categoryError(err);
+        save.disabled = !changed();
+      }
+    });
+
+    del.addEventListener('click', async () => {
+      if (!confirm(`Delete the category “${c.name}”? This cannot be undone.`)) return;
+      del.disabled = true;
+      rowMsg.textContent = 'Deleting…';
+      try {
+        await deleteCategory(c.slug);
+        li.remove();
+      } catch (err) {
+        rowMsg.textContent = categoryError(err);
+        del.disabled = false;
+      }
+    });
+
+    li.append(slug, fields, buttons, rowMsg);
+    return li;
+  }
+
+  async function reload() {
+    try {
+      const cats = await listCategories();
+      list.replaceChildren(...cats.map(makeRow));
+      nextOrder = cats.reduce((m, c) => Math.max(m, c.sort_order), 0) + 10;
+      showMessage(msg, cats.length === 0 ? 'No categories yet.' : '');
+    } catch (err) {
+      showMessage(msg, categoryError(err), 'error');
+    }
+  }
+
+  let nextOrder = 10;
+
+  async function main() {
+    const loading = $('loading');
+
+    if (!authAvailable) {
+      loading.hidden = true;
+      $('denied').hidden = false;
+      return;
+    }
+    if (!(await getSession())) {
+      location.replace(url('login/'));
+      return;
+    }
+
+    const access = await getMyAccess();
+    loading.hidden = true;
+    if (!access || !can(access, 'categories.manage')) {
+      $('denied').hidden = false;
+      return;
+    }
+    $('panel').hidden = false;
+
+    // ----- Add form -----
+    const nameEl = $<HTMLInputElement>('c-name');
+    const slugEl = $<HTMLInputElement>('c-slug');
+    const descEl = $<HTMLInputElement>('c-desc');
+    const addBtn = $<HTMLButtonElement>('add-btn');
+    let slugTouched = false;
+
+    nameEl.addEventListener('input', () => {
+      if (!slugTouched) slugEl.value = slugify(nameEl.value).slice(0, 60);
+    });
+    slugEl.addEventListener('input', () => (slugTouched = true));
+
+    $<HTMLFormElement>('add-form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const name = nameEl.value.trim();
+      const slug = slugEl.value.trim();
+      if (!name) return showMessage(msg, 'Please enter a name.', 'error');
+      if (!SLUG_RE.test(slug) || slug.length > 60)
+        return showMessage(msg, 'The web address may only use lowercase letters, numbers and single hyphens.', 'error');
+
+      addBtn.disabled = true;
+      showMessage(msg, 'Adding…');
+      try {
+        await createCategory({ slug, name, description: descEl.value.trim(), sort_order: nextOrder });
+        nameEl.value = slugEl.value = descEl.value = '';
+        slugTouched = false;
+        await reload();
+        showMessage(msg, `Added “${name}”.`, 'ok');
+      } catch (err) {
+        showMessage(msg, categoryError(err), 'error');
+      }
+      addBtn.disabled = false;
+    });
+
+    reload();
+  }
+
+  main();
+</script>

@@ -1,0 +1,199 @@
+---
+// src/pages/admin/products/index.astro
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import PageHeader from '../../../components/PageHeader.astro';
+import { url } from '../../../lib/url';
+---
+
+<BaseLayout title="Products — Dekavela" noindex>
+  <PageHeader eyebrow="Admin" title="Marketplace" lead="Products and creative services, drafts and published." />
+
+  <section class="section container">
+    <p><a class="back" href={url('admin/')}>← Dashboard</a></p>
+
+    <p id="loading" class="form-msg">Checking your access…</p>
+    <div id="denied" class="empty" hidden>You do not have access to this area.</div>
+
+    <div id="panel" hidden>
+      <div class="toolbar">
+        <a id="new-link" class="btn" href={url('admin/products/edit/')} hidden>New product</a>
+      </div>
+
+      <nav class="filter-chips filter-chips--wrap" id="status-chips" aria-label="Filter by status">
+        <a href="#" data-status="" aria-current="page">All</a>
+        <a href="#" data-status="draft">Drafts</a>
+        <a href="#" data-status="published">Published</a>
+      </nav>
+
+      <form id="search-form" role="search" class="user-search">
+        <label class="sr-only" for="q">Search products</label>
+        <input id="q" class="search-input" type="search" placeholder="Search by name…" autocomplete="off" />
+      </form>
+
+      <p id="status" class="form-msg" role="status" aria-live="polite"></p>
+      <ul id="products" class="admin-list"></ul>
+      <p><button id="more" class="btn btn--ghost" type="button" hidden>Load more</button></p>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .back {
+    font-size: 0.8rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  .back:hover {
+    color: var(--color-text);
+  }
+  #status-chips {
+    margin-top: var(--space-3);
+    margin-bottom: var(--space-2);
+  }
+  #more {
+    margin-top: var(--space-4);
+  }
+</style>
+
+<script>
+  import { authAvailable, getSession } from '../../../lib/auth';
+  import { getMyAccess, can } from '../../../lib/access';
+  import {
+    listProducts, productError, formatPrice, labelOf, PRODUCT_CATEGORIES, AVAILABILITY,
+    type ProductSummary,
+  } from '../../../lib/admin-products';
+  import { url } from '../../../lib/url';
+
+  const $ = (id: string) => document.getElementById(id) as HTMLElement;
+  const PAGE_SIZE = 20;
+
+  let status: '' | 'draft' | 'published' = '';
+  let search = '';
+  let offset = 0;
+  let total = 0;
+  let ticket = 0;
+
+  const list = $('products');
+  const statusEl = $('status');
+  const moreBtn = $('more') as HTMLButtonElement;
+
+  function makeRow(p: ProductSummary): HTMLLIElement {
+    const li = document.createElement('li');
+    li.className = 'admin-row';
+
+    const main = document.createElement('div');
+    main.className = 'row-main';
+
+    if (p.thumb_urls[0]) {
+      const img = document.createElement('img');
+      img.className = 'row-thumb';
+      img.src = p.thumb_urls[0];
+      img.alt = '';
+      img.width = 56;
+      img.height = 70;
+      img.loading = 'lazy';
+      main.append(img);
+    } else {
+      const empty = document.createElement('span');
+      empty.className = 'row-thumb row-thumb--empty';
+      empty.setAttribute('aria-hidden', 'true');
+      main.append(empty);
+    }
+
+    const text = document.createElement('div');
+    const a = document.createElement('a');
+    a.className = 'title';
+    a.href = `${url('admin/products/edit/')}?id=${encodeURIComponent(p.id)}`;
+    a.textContent = p.name; // textContent, never innerHTML
+    const sub = document.createElement('span');
+    sub.className = 'sub';
+    sub.textContent =
+      `${labelOf(PRODUCT_CATEGORIES, p.category)} · ${formatPrice(p.price_idr)} · ${labelOf(AVAILABILITY, p.availability)}`;
+    text.append(a, sub);
+    main.append(text);
+
+    const pill = document.createElement('span');
+    pill.className = 'pill' + (p.status === 'published' ? ' live' : '');
+    pill.textContent = p.status === 'published' ? 'Published' : 'Draft';
+
+    li.append(main, pill);
+    return li;
+  }
+
+  async function load(reset: boolean) {
+    const mine = ++ticket;
+    if (reset) {
+      offset = 0;
+      list.replaceChildren();
+    }
+    statusEl.textContent = 'Loading…';
+    moreBtn.hidden = true;
+
+    try {
+      const { rows, total: count } = await listProducts({ status, search, offset, limit: PAGE_SIZE });
+      if (mine !== ticket) return;
+      list.append(...rows.map(makeRow));
+      offset += rows.length;
+      total = count;
+      statusEl.textContent = `${total} ${total === 1 ? 'product' : 'products'}${search ? ` matching “${search}”` : ''}.`;
+      moreBtn.hidden = offset >= total;
+    } catch (err) {
+      if (mine !== ticket) return;
+      statusEl.textContent = productError(err);
+    }
+  }
+
+  async function main() {
+    const loading = $('loading');
+
+    if (!authAvailable) {
+      loading.hidden = true;
+      $('denied').hidden = false;
+      return;
+    }
+    if (!(await getSession())) {
+      location.replace(url('login/'));
+      return;
+    }
+
+    const access = await getMyAccess();
+    loading.hidden = true;
+    if (!access || !can(access, 'products.edit')) {
+      $('denied').hidden = false;
+      return;
+    }
+    $('panel').hidden = false;
+    $('new-link').hidden = !can(access, 'products.create');
+
+    const chips = Array.from($('status-chips').querySelectorAll<HTMLAnchorElement>('a'));
+    chips.forEach((chip) =>
+      chip.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        status = (chip.dataset.status ?? '') as typeof status;
+        chips.forEach((c) => c.removeAttribute('aria-current'));
+        chip.setAttribute('aria-current', 'page');
+        load(true);
+      })
+    );
+
+    const input = $('q') as HTMLInputElement;
+    let timer: number | undefined;
+    input.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        search = input.value.trim();
+        load(true);
+      }, 250);
+    });
+    ($('search-form') as HTMLFormElement).addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      input.blur();
+    });
+
+    moreBtn.addEventListener('click', () => load(false));
+    load(true);
+  }
+
+  main();
+</script>

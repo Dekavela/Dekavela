@@ -1,0 +1,198 @@
+---
+// src/pages/admin/events/index.astro
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import PageHeader from '../../../components/PageHeader.astro';
+import { url } from '../../../lib/url';
+---
+
+<BaseLayout title="Events — Dekavela" noindex>
+  <PageHeader eyebrow="Admin" title="Events" lead="Upcoming, ongoing and past events, drafts and published." />
+
+  <section class="section container">
+    <p><a class="back" href={url('admin/')}>← Dashboard</a></p>
+
+    <p id="loading" class="form-msg">Checking your access…</p>
+    <div id="denied" class="empty" hidden>You do not have access to this area.</div>
+
+    <div id="panel" hidden>
+      <div class="toolbar">
+        <a id="new-link" class="btn" href={url('admin/events/edit/')} hidden>New event</a>
+      </div>
+
+      <nav class="filter-chips filter-chips--wrap" id="status-chips" aria-label="Filter by status">
+        <a href="#" data-status="" aria-current="page">All</a>
+        <a href="#" data-status="draft">Drafts</a>
+        <a href="#" data-status="published">Published</a>
+      </nav>
+
+      <form id="search-form" role="search" class="user-search">
+        <label class="sr-only" for="q">Search events</label>
+        <input id="q" class="search-input" type="search" placeholder="Search by title…" autocomplete="off" />
+      </form>
+
+      <p id="status" class="form-msg" role="status" aria-live="polite"></p>
+      <ul id="events" class="admin-list"></ul>
+      <p><button id="more" class="btn btn--ghost" type="button" hidden>Load more</button></p>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .back {
+    font-size: 0.8rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  .back:hover {
+    color: var(--color-text);
+  }
+  #status-chips {
+    margin-top: var(--space-3);
+    margin-bottom: var(--space-2);
+  }
+  #more {
+    margin-top: var(--space-4);
+  }
+</style>
+
+<script>
+  import { authAvailable, getSession } from '../../../lib/auth';
+  import { getMyAccess, can } from '../../../lib/access';
+  import { listEvents, computeStatus, eventError, type EventSummary } from '../../../lib/admin-events';
+  import { url } from '../../../lib/url';
+
+  const $ = (id: string) => document.getElementById(id) as HTMLElement;
+  const PAGE_SIZE = 20;
+
+  let status: '' | 'draft' | 'published' = '';
+  let search = '';
+  let offset = 0;
+  let total = 0;
+  let ticket = 0;
+
+  const list = $('events');
+  const statusEl = $('status');
+  const moreBtn = $('more') as HTMLButtonElement;
+
+  const day = (iso: string) =>
+    new Date(iso).toLocaleDateString('en-GB', {
+      day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta',
+    });
+
+  const rangeLabel = (e: EventSummary) => {
+    const a = day(e.starts_at);
+    const b = e.ends_at ? day(e.ends_at) : a;
+    return a === b ? a : `${a} – ${b}`;
+  };
+
+  const pill = (text: string, live = false) => {
+    const s = document.createElement('span');
+    s.className = 'pill' + (live ? ' live' : '');
+    s.textContent = text;
+    return s;
+  };
+
+  function makeRow(e: EventSummary): HTMLLIElement {
+    const li = document.createElement('li');
+    li.className = 'admin-row';
+
+    const main = document.createElement('div');
+    const a = document.createElement('a');
+    a.className = 'title';
+    a.href = `${url('admin/events/edit/')}?id=${encodeURIComponent(e.id)}`;
+    a.textContent = e.title; // textContent, never innerHTML
+    const sub = document.createElement('span');
+    sub.className = 'sub';
+    sub.textContent = `${rangeLabel(e)} · ${e.location || 'No location'}`;
+    main.append(a, sub);
+
+    const pills = document.createElement('div');
+    pills.className = 'pills';
+    if (e.status === 'draft') {
+      pills.append(pill('Draft'));
+    } else {
+      const t = computeStatus(e.starts_at, e.ends_at);
+      pills.append(pill('Published', true), pill(t.charAt(0).toUpperCase() + t.slice(1)));
+    }
+
+    li.append(main, pills);
+    return li;
+  }
+
+  async function load(reset: boolean) {
+    const mine = ++ticket;
+    if (reset) {
+      offset = 0;
+      list.replaceChildren();
+    }
+    statusEl.textContent = 'Loading…';
+    moreBtn.hidden = true;
+
+    try {
+      const { rows, total: count } = await listEvents({ status, search, offset, limit: PAGE_SIZE });
+      if (mine !== ticket) return;
+      list.append(...rows.map(makeRow));
+      offset += rows.length;
+      total = count;
+      statusEl.textContent = `${total} ${total === 1 ? 'event' : 'events'}${search ? ` matching “${search}”` : ''}.`;
+      moreBtn.hidden = offset >= total;
+    } catch (err) {
+      if (mine !== ticket) return;
+      statusEl.textContent = eventError(err);
+    }
+  }
+
+  async function main() {
+    const loading = $('loading');
+
+    if (!authAvailable) {
+      loading.hidden = true;
+      $('denied').hidden = false;
+      return;
+    }
+    if (!(await getSession())) {
+      location.replace(url('login/'));
+      return;
+    }
+
+    const access = await getMyAccess();
+    loading.hidden = true;
+    if (!access || !can(access, 'events.edit')) {
+      $('denied').hidden = false;
+      return;
+    }
+    $('panel').hidden = false;
+    $('new-link').hidden = !can(access, 'events.create');
+
+    const chips = Array.from($('status-chips').querySelectorAll<HTMLAnchorElement>('a'));
+    chips.forEach((chip) =>
+      chip.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        status = (chip.dataset.status ?? '') as typeof status;
+        chips.forEach((c) => c.removeAttribute('aria-current'));
+        chip.setAttribute('aria-current', 'page');
+        load(true);
+      })
+    );
+
+    const input = $('q') as HTMLInputElement;
+    let timer: number | undefined;
+    input.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        search = input.value.trim();
+        load(true);
+      }, 250);
+    });
+    ($('search-form') as HTMLFormElement).addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      input.blur();
+    });
+
+    moreBtn.addEventListener('click', () => load(false));
+    load(true);
+  }
+
+  main();
+</script>

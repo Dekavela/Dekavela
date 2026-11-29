@@ -51,7 +51,7 @@ const isAll = !activeCategory && !tagLabel;
 
   {items.length > 0 ? (
     <div class="post-grid">
-      {items.map((p) => <PostCard post={p} />)}
+      {items.map((p, i) => <PostCard post={p} eager={i < 4} />)}
     </div>
   ) : (
     <p class="empty">Nothing here yet.</p>

@@ -22,43 +22,48 @@ export interface Milestone {
 
 export const organization = {
   name: 'Dekavela',
-  fullName: 'TODO: full official name of the organization',
-  school: 'TODO: school name',
+  fullName: 'Dekavela',
+  school: 'SMKN 7 Malang',
   department: 'Desain Komunikasi Visual',
-  founded: 'TODO: year',
-  term: 'TODO: e.g. 2026/2027',
+  founded: '20th November 2026',
+  term: '2026/2027',
 
   intro:
-    'TODO: two or three sentences introducing the organization: who you are, what you do, and who you do it for.',
+    'lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.',
 
   vision:
-    'TODO: the organization vision statement, one or two sentences.',
+    'visi dekavela...',
 
   missions: [
-    'TODO: first mission statement.',
-    'TODO: second mission statement.',
-    'TODO: third mission statement.',
+    'misi dekavela...',
+    'misi dekavela...',
+    'misi dekavela...',
   ],
 
   history: [
     {
-      year: 'TODO',
+      year: '2026',
       title: 'The beginning',
-      text: 'TODO: how the organization started.',
-    },
-    {
-      year: 'TODO',
-      title: 'A milestone',
-      text: 'TODO: a notable event or achievement.',
+      text: 'The organization is founded.',
     },
     {
       year: '2026',
-      title: 'The digital platform',
-      text: 'The organization launches its own website to archive its work for future generations.',
+      title: 'A milestone',
+      text: 'A notable event or achievement occurs.'
     },
   ] as Milestone[],
 
   divisions: [
+    {
+      slug: 'core',
+      name: 'Core Board',
+      description: 'The core board of the organization, responsible for overall management and decision-making.',
+    },
+    {
+      slug: 'development',
+      name: 'Development',
+      description: 'TODO: what this division does.',
+    },
     {
       slug: 'creative',
       name: 'Creative',
@@ -82,13 +87,10 @@ export const organization = {
   ] as Division[],
 
   members: [
-    { name: 'TODO Name', role: 'Chairperson' },
-    { name: 'TODO Name', role: 'Vice Chairperson' },
-    { name: 'TODO Name', role: 'Secretary' },
-    { name: 'TODO Name', role: 'Treasurer' },
-    { name: 'TODO Name', role: 'Head of Creative', division: 'creative' },
-    { name: 'TODO Name', role: 'Head of Documentation', division: 'documentation' },
-    { name: 'TODO Name', role: 'Head of Event', division: 'event' },
-    { name: 'TODO Name', role: 'Head of Public Relations', division: 'public-relations' },
+    { name: 'Pak Stevanus', role: 'Advisor' },
+    { name: 'Pak Rokib', role: 'Advisor' },
+    { name: 'Nukman', role: 'Web Developer', division: 'development' },
+    { name: 'Ridwan 1', role: 'Illustrator', division: 'creative' },
+    { name: 'Ridwan 2', role: 'Photography/Design Graphic', division: 'creative' },
   ] as Member[],
 };

@@ -127,9 +127,6 @@ const isActive = (href: string) => path.startsWith(url(href));
 </style>
 
 <script>
-  import { authAvailable, getSession } from '../lib/auth';
-  import { supabase } from '../lib/supabase/client';
-
   // Mobile menu
   const toggle = document.querySelector<HTMLButtonElement>('.menu-toggle');
   const nav = document.getElementById('primary-nav');
@@ -137,6 +134,15 @@ const isActive = (href: string) => path.startsWith(url(href));
   toggle?.addEventListener('click', () => {
     const open = nav?.classList.toggle('open') ?? false;
     toggle.setAttribute('aria-expanded', String(open));
+  });
+
+  // Escape closes the menu and returns focus to its button.
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && nav?.classList.contains('open')) {
+      nav.classList.remove('open');
+      toggle?.setAttribute('aria-expanded', 'false');
+      toggle?.focus();
+    }
   });
 
   // "Sign in" / "Account" link
@@ -150,8 +156,29 @@ const isActive = (href: string) => path.startsWith(url(href));
     item.hidden = false;
   }
 
-  if (item && authAvailable) {
-    getSession().then((s) => paint(!!s));
-    supabase?.auth.onAuthStateChange((_event, s) => paint(!!s));
+  const accountsConfigured = Boolean(
+    import.meta.env.PUBLIC_SUPABASE_URL && import.meta.env.PUBLIC_SUPABASE_ANON_KEY
+  );
+
+  // A signed-in browser keeps its session in localStorage under a key like "sb-<project>-auth-token".
+  function hasStoredSession() {
+    try {
+      return Object.keys(localStorage).some((k) => k.startsWith('sb-') && k.endsWith('-auth-token'));
+    } catch {
+      return false;
+    }
+  }
+
+  if (item && accountsConfigured) {
+    if (!hasStoredSession()) {
+      paint(false); // most visitors: the Supabase library is never downloaded
+    } else {
+      Promise.all([import('../lib/auth'), import('../lib/supabase/client')])
+        .then(async ([auth, client]) => {
+          paint(!!(await auth.getSession()));
+          client.supabase?.auth.onAuthStateChange((_event, s) => paint(!!s));
+        })
+        .catch(() => paint(false));
+    }
   }
 </script>

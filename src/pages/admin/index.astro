@@ -22,23 +22,57 @@ import { url } from '../../lib/url';
         <div><dt>Permissions</dt><dd id="perm-count"></dd></div>
       </dl>
 
+      <dl class="stats" id="stats" aria-label="Site statistics" hidden></dl>
+
+      <div id="publish" class="publish-box" hidden>
+        <div>
+          <p class="eyebrow">Website</p>
+          <h2>Publish site</h2>
+          <p class="hint-text">
+            Saved posts, events and products reach the public website after a rebuild.
+            It takes about 1–2 minutes.
+          </p>
+        </div>
+        <div>
+          <button id="btn-publish-site" class="btn" type="button">Publish site</button>
+          <p id="publish-msg" class="form-msg" role="status" aria-live="polite"></p>
+          <p id="deploy-status" class="hint-text" aria-live="polite"></p>
+        </div>
+      </div>
+
       <ul class="perm-list" id="perms" aria-label="Your permissions"></ul>
 
       <ul class="sections">
-        <li id="sec-users" hidden>
-          <a href={url('admin/users/')}>
-            <span class="label">Users</span>
-            <span class="desc">View accounts and assign roles</span>
-          </a>
-        </li>
-        <li class="soon"><span class="label">Events</span><span class="desc">Phase 8</span></li>
         <li id="sec-posts" hidden>
           <a href={url('admin/posts/')}>
             <span class="label">Posts</span>
             <span class="desc">Create and edit gallery posts</span>
           </a>
         </li>
-        <li class="soon"><span class="label">Marketplace</span><span class="desc">Phase 8</span></li>
+        <li id="sec-events" hidden>
+          <a href={url('admin/events/')}>
+            <span class="label">Events</span>
+            <span class="desc">Create and manage events</span>
+          </a>
+        </li>
+        <li id="sec-products" hidden>
+          <a href={url('admin/products/')}>
+            <span class="label">Marketplace</span>
+            <span class="desc">Manage products</span>
+          </a>
+        </li>
+        <li id="sec-categories" hidden>
+          <a href={url('admin/categories/')}>
+            <span class="label">Categories</span>
+            <span class="desc">Organize the gallery</span>
+          </a>
+        </li>
+        <li id="sec-users" hidden>
+          <a href={url('admin/users/')}>
+            <span class="label">Users</span>
+            <span class="desc">View accounts and assign roles</span>
+          </a>
+        </li>
       </ul>
     </div>
   </section>
@@ -66,23 +100,43 @@ import { url } from '../../lib/url';
     margin-left: var(--space-2);
     border-bottom: 1px solid var(--color-text);
   }
+
+  .publish-box {
+    margin-top: var(--space-4);
+    padding: var(--space-3);
+    border: 1px solid var(--color-text);
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: var(--space-3) var(--space-4);
+    align-items: start;
+  }
+  .publish-box h2 {
+    margin-top: var(--space-1);
+    font-size: 2rem;
+  }
+  .publish-box .hint-text {
+    margin-top: var(--space-1);
+    max-width: 46ch;
+  }
+  @media (max-width: 760px) {
+    .publish-box {
+      grid-template-columns: 1fr;
+    }
+  }
+
   .sections {
     list-style: none;
     margin: var(--space-4) 0 0;
     padding: 0;
     border-top: 1px solid var(--color-text);
   }
-  .sections li > a,
-  .sections li.soon {
+  .sections li > a {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
     gap: var(--space-3);
     padding-block: var(--space-3);
     border-bottom: 1px solid var(--color-line);
-  }
-  .sections li.soon {
-    color: var(--color-muted);
   }
   .label {
     font-family: var(--font-display);
@@ -93,8 +147,7 @@ import { url } from '../../lib/url';
     text-align: right;
   }
   @media (max-width: 760px) {
-    .sections li > a,
-    .sections li.soon {
+    .sections li > a {
       flex-direction: column;
       gap: 0.25rem;
     }
@@ -123,11 +176,112 @@ import { url } from '../../lib/url';
 </style>
 
 <script>
-  import { authAvailable, getSession } from '../../lib/auth';
+  import { authAvailable, getSession, showMessage } from '../../lib/auth';
   import { getMyAccess, can, roleLabel } from '../../lib/access';
+  import { fetchStats, type DashboardStats } from '../../lib/admin-stats';
+  import { requestRebuild, fetchLatestRun, publishError, type DeployRun } from '../../lib/admin-site';
   import { url } from '../../lib/url';
 
   const $ = (id: string) => document.getElementById(id) as HTMLElement;
+
+  // ----- Statistics -----
+  function stat(label: string, value: number, sub?: string): HTMLElement {
+    const box = document.createElement('div');
+    const dt = document.createElement('dt');
+    dt.textContent = label;
+    const dd = document.createElement('dd');
+    dd.textContent = new Intl.NumberFormat('en-GB').format(value);
+    if (sub) {
+      const small = document.createElement('small');
+      small.textContent = sub;
+      dd.append(small);
+    }
+    box.append(dt, dd);
+    return box;
+  }
+
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+  function showStats(s: DashboardStats) {
+    const items = [
+      stat('Published posts', s.posts_published, plural(s.posts_draft, 'draft')),
+      stat('Upcoming events', s.events_upcoming, plural(s.events_draft, 'draft')),
+      stat('Products', s.products_published, plural(s.products_draft, 'draft')),
+      stat('Likes', s.likes_total),
+    ];
+    if (s.users_total !== null) items.push(stat('Registered users', s.users_total));
+    $('stats').replaceChildren(...items);
+    $('stats').hidden = false;
+  }
+
+  // ----- Publish site -----
+  function ago(iso: string) {
+    const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+    if (minutes < 1) return 'just now';
+    if (minutes < 60) return `${minutes} min ago`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 48) return `${hours} h ago`;
+    return `${Math.round(hours / 24)} days ago`;
+  }
+
+  function describe(run: DeployRun): string {
+    if (run.status === 'queued') return 'Build queued…';
+    if (run.status !== 'completed') return 'Building and deploying…';
+    if (run.conclusion === 'success') return `Latest deploy succeeded ${ago(run.updatedAt)}. The site is up to date.`;
+    if (run.conclusion === 'cancelled') return `Latest deploy was cancelled ${ago(run.updatedAt)}.`;
+    return `Latest deploy failed ${ago(run.updatedAt)}. Ask the site owner to check GitHub Actions.`;
+  }
+
+  function setupPublish() {
+    const btn = $('btn-publish-site') as HTMLButtonElement;
+    const msg = $('publish-msg');
+    const deploy = $('deploy-status');
+    let timer: number | undefined;
+
+    // Show the current state when the dashboard opens (blank if GitHub cannot be read).
+    fetchLatestRun().then((run) => {
+      if (run) deploy.textContent = describe(run);
+    });
+
+    function track(beforeId: number) {
+      let tries = 0;
+      window.clearInterval(timer);
+      const tick = async () => {
+        tries += 1;
+        const run = await fetchLatestRun();
+        if (run && run.id !== beforeId) {
+          deploy.textContent = describe(run);
+          if (run.status === 'completed') {
+            window.clearInterval(timer);
+            return;
+          }
+        } else {
+          deploy.textContent = 'Waiting for the build to start…';
+        }
+        if (tries >= 30) {
+          window.clearInterval(timer);
+          deploy.textContent = 'Still working. If this takes much longer, check the Actions tab on GitHub.';
+        }
+      };
+      timer = window.setInterval(tick, 10_000);
+      tick();
+    }
+
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      showMessage(msg, 'Starting the build…');
+      const before = await fetchLatestRun(); // used to recognise the new run
+
+      try {
+        await requestRebuild();
+        showMessage(msg, 'Build started. Your changes will be live in about 2 minutes.', 'ok');
+        if (before) track(before.id);
+      } catch (err) {
+        showMessage(msg, publishError(err), 'error');
+      }
+      window.setTimeout(() => (btn.disabled = false), 5000);
+    });
+  }
 
   async function main() {
     const loading = $('loading');
@@ -162,9 +316,20 @@ import { url } from '../../lib/url';
         return li;
       })
     );
-    $('sec-users').hidden = !can(access, 'users.view');
     $('sec-posts').hidden = !can(access, 'posts.edit');
+    $('sec-events').hidden = !can(access, 'events.edit');
+    $('sec-products').hidden = !can(access, 'products.edit');
+    $('sec-categories').hidden = !can(access, 'categories.manage');
+    $('sec-users').hidden = !can(access, 'users.view');
     $('panel').hidden = false;
+
+    if (can(access, 'site.publish')) {
+      $('publish').hidden = false;
+      setupPublish();
+    }
+
+    // Statistics are a bonus: if they fail, the rest of the dashboard still works.
+    fetchStats().then(showStats).catch(() => {});
   }
 
   main();

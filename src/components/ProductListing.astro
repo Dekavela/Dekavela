@@ -1,0 +1,61 @@
+---
+// src/components/ProductListing.astro
+import PageHeader from './PageHeader.astro';
+import ProductCard from './ProductCard.astro';
+import Pagination from './Pagination.astro';
+import { url } from '../lib/url';
+import { getProductCategories, type DkvProduct } from '../lib/data/products';
+import { paginate } from '../lib/paginate';
+import { PRODUCT_PAGE_SIZE } from '../lib/config';
+
+interface Props {
+  products: DkvProduct[];
+  page: number;
+  basePath: string;
+  title: string;
+  eyebrow?: string;
+  lead?: string;
+  activeCategory?: string;
+}
+
+const { products, page, basePath, title, eyebrow, lead, activeCategory } = Astro.props;
+
+const { items, totalPages, page: current, total } = paginate(products, page, PRODUCT_PAGE_SIZE);
+const categories = getProductCategories().filter((c) => c.count > 0);
+---
+
+<PageHeader eyebrow={eyebrow} title={title} lead={lead} />
+
+<section class="section container">
+  {categories.length > 0 && (
+    <nav class="filter-chips" aria-label="Product categories">
+      <a href={url('marketplace/')} aria-current={!activeCategory ? 'page' : undefined}>All</a>
+      {categories.map((c) => (
+        <a
+          href={url(`marketplace/category/${c.slug}/`)}
+          aria-current={activeCategory === c.slug ? 'page' : undefined}
+        >
+          {c.name}
+        </a>
+      ))}
+    </nav>
+  )}
+
+  <p class="count eyebrow">{total} {total === 1 ? 'product' : 'products'}</p>
+
+  {items.length > 0 ? (
+    <div class="post-grid">
+      {items.map((p, i) => <ProductCard product={p} eager={i < 4} />)}
+    </div>
+  ) : (
+    <p class="empty">Nothing here yet. Check back soon.</p>
+  )}
+
+  <Pagination page={current} totalPages={totalPages} basePath={basePath} />
+</section>
+
+<style>
+  .count {
+    margin-bottom: var(--space-3);
+  }
+</style>

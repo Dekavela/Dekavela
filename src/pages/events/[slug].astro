@@ -9,6 +9,22 @@ import { getAllEvents } from '../../lib/data/events';
 import PostCard from '../../components/PostCard.astro';
 import { getPostsByEvent } from '../../lib/data/posts';
 import ShareButton from '../../components/ShareButton.astro';
+import JsonLd from '../../components/JsonLd.astro';
+import { site } from '../../lib/site';
+
+const eventData = {
+  '@context': 'https://schema.org',
+  '@type': 'Event',
+  name: event.title,
+  description: event.summary,
+  startDate: event.start,
+  endDate: event.end,
+  eventStatus: 'https://schema.org/EventScheduled',
+  eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+  location: { '@type': 'Place', name: event.location, address: event.location },
+  image: event.cover,
+  organizer: { '@type': 'Organization', name: site.name },
+};
 
 export function getStaticPaths() {
   return getAllEvents().map((event) => ({
@@ -29,6 +45,7 @@ const backLabel =
 ---
 
 <BaseLayout title={`${event.title} — Dekavela`} description={event.summary} image={event.cover}>
+  <JsonLd slot="head" data={eventData} />
   <article>
     <header class="head container">
       <a class="back" href={backHref}>← {backLabel}</a>
@@ -43,7 +60,7 @@ const backLabel =
     <div class="container">
       <div class="cover">
         {event.cover ? (
-          <img src={url(event.cover)} alt={event.title} width="1600" height="900" />
+          <img src={url(event.cover)} alt={event.title} width="1600" height="900" fetchpriority="high" />
         ) : (
           <div class="ph" aria-hidden="true"><span>{event.title.charAt(0)}</span></div>
         )}

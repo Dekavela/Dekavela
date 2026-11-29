@@ -1,0 +1,556 @@
+---
+// src/pages/admin/products/edit/index.astro
+// One screen for new and existing products: /admin/products/edit/ (new) or ?id=<uuid> (existing).
+import BaseLayout from '../../../../layouts/BaseLayout.astro';
+import PageHeader from '../../../../components/PageHeader.astro';
+import { url } from '../../../../lib/url';
+---
+
+<BaseLayout title="Product editor — Dekavela" noindex>
+  <PageHeader eyebrow="Admin" title="Product editor" />
+
+  <section class="section container">
+    <p><a class="back" href={url('admin/products/')}>← All products</a></p>
+
+    <p id="loading" class="form-msg">Checking your access…</p>
+    <div id="denied" class="empty" hidden>You do not have access to this area.</div>
+    <p id="load-error" class="form-msg" role="status"></p>
+
+    <form id="product-form" class="editor" novalidate hidden>
+      <!-- Left: images -->
+      <div class="editor-media">
+        <div id="img-grid" class="img-grid" aria-label="Product images"></div>
+        <div class="btn-row">
+          <button class="btn btn--ghost" type="button" id="btn-add-images">Add images</button>
+        </div>
+        <input id="file-images" type="file" accept="image/*" multiple hidden />
+        <p id="images-info" class="hint-text"></p>
+      </div>
+
+      <!-- Right: details -->
+      <div class="editor-fields">
+        <div class="field">
+          <label for="f-name">Name</label>
+          <input id="f-name" type="text" maxlength="100" required />
+        </div>
+
+        <div class="field">
+          <label for="f-slug">Web address</label>
+          <input id="f-slug" type="text" maxlength="120" autocapitalize="none" autocomplete="off" spellcheck="false" />
+          <span class="hint" id="slug-hint">Becomes /marketplace/your-address/. It cannot be changed after the first save.</span>
+        </div>
+
+        <div class="field">
+          <label for="f-category">Category</label>
+          <select id="f-category"></select>
+        </div>
+
+        <div class="field">
+          <label for="f-price">Price (rupiah)</label>
+          <input id="f-price" type="number" inputmode="numeric" min="0" step="1" />
+          <span class="hint">Whole rupiah, for example 25000. Leave empty to show "Ask for price".</span>
+        </div>
+
+        <div class="field">
+          <label for="f-availability">Availability</label>
+          <select id="f-availability"></select>
+        </div>
+
+        <div class="field">
+          <label for="f-contact-type">How people order</label>
+          <select id="f-contact-type"></select>
+        </div>
+        <div class="field" id="contact-value-field" hidden>
+          <label for="f-contact-value">Contact</label>
+          <input id="f-contact-value" type="text" maxlength="300" autocomplete="off" autocapitalize="none" spellcheck="false" />
+          <span class="hint" id="contact-hint"></span>
+        </div>
+
+        <label class="check">
+          <input id="f-featured" type="checkbox" />
+          <span>Show on the homepage</span>
+        </label>
+
+        <div class="field">
+          <label for="f-description">Description</label>
+          <textarea id="f-description" maxlength="5000"></textarea>
+          <span class="hint">Leave a blank line between paragraphs.</span>
+        </div>
+
+        <div>
+          <p class="eyebrow">Status: <span id="status-label"></span></p>
+          <p id="msg" class="form-msg" role="status" aria-live="polite"></p>
+          <div class="btn-row">
+            <button class="btn" type="submit" id="btn-save">Save draft</button>
+            <button class="btn" type="button" id="btn-publish" hidden>Publish</button>
+            <button class="btn btn--ghost" type="button" id="btn-unpublish" hidden>Unpublish</button>
+            <button class="btn btn--danger" type="button" id="btn-delete" hidden>Delete</button>
+          </div>
+          <p class="hint-text">Published products appear on the public website after the next site rebuild.</p>
+        </div>
+      </div>
+    </form>
+  </section>
+</BaseLayout>
+
+<style>
+  .back {
+    font-size: 0.8rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  .back:hover {
+    color: var(--color-text);
+  }
+  .editor {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    gap: var(--space-5);
+    align-items: start;
+    margin-top: var(--space-3);
+  }
+  .editor-media {
+    display: grid;
+    gap: var(--space-3);
+    position: sticky;
+    top: calc(var(--header-h) + var(--space-3));
+  }
+  .editor-fields {
+    display: grid;
+    gap: var(--space-3);
+  }
+  @media (max-width: 900px) {
+    .editor {
+      grid-template-columns: 1fr;
+      gap: var(--space-4);
+    }
+    .editor-media {
+      position: static;
+    }
+  }
+</style>
+
+<script>
+  import { authAvailable, getSession, showMessage } from '../../../../lib/auth';
+  import { getMyAccess, can, type Access } from '../../../../lib/access';
+  import {
+    getProduct, createProduct, updateProduct, deleteProduct, uploadProductFile,
+    normalizeContact, productError, PRODUCT_CATEGORIES, AVAILABILITY, CONTACT_TYPES,
+    type ProductRow, type ProductInput, type ContactType,
+  } from '../../../../lib/admin-products';
+  import { pathFromUrl, removeFiles } from '../../../../lib/admin-posts';
+  import { processImage, extensionFor, imageError, type ImageVariants } from '../../../../lib/images';
+  import { makeUuid } from '../../../../lib/likes';
+  import { slugify } from '../../../../lib/text';
+  import { url } from '../../../../lib/url';
+
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+  const RESERVED_SLUGS = ['page', 'category'];
+  const MAX_IMAGES = 5;
+
+  type Target = 'draft' | 'published';
+
+  // One picture in the list: either already stored (url + thumb) or newly chosen (variants).
+  interface Item {
+    url?: string;
+    thumb?: string;
+    variants?: ImageVariants;
+    preview: string;
+  }
+
+  const CONTACT_HINTS: Record<string, { placeholder: string; text: string }> = {
+    whatsapp: { placeholder: '6281234567890', text: 'The WhatsApp number with country code. 0812… is converted to 62812… automatically.' },
+    instagram: { placeholder: 'dekavela', text: 'The Instagram username, without the @.' },
+    email: { placeholder: 'shop@example.com', text: 'The email address people should write to.' },
+    link: { placeholder: 'https://…', text: 'A full link starting with https://' },
+  };
+
+  async function main() {
+    const loading = $('loading');
+    const denied = $('denied');
+
+    if (!authAvailable) {
+      loading.hidden = true;
+      denied.hidden = false;
+      return;
+    }
+    if (!(await getSession())) {
+      location.replace(url('login/'));
+      return;
+    }
+
+    const mine = await getMyAccess();
+    loading.hidden = true;
+
+    const idParam = new URLSearchParams(location.search).get('id');
+    if (!mine || !can(mine, 'products.edit') || (!idParam && !can(mine, 'products.create'))) {
+      denied.hidden = false;
+      return;
+    }
+    const access: Access = mine;
+    const loadError = $('load-error');
+
+    // ----- Load the product (when editing) -----
+    let current: ProductRow | null = null;
+    if (idParam) {
+      try {
+        if (!UUID_RE.test(idParam)) throw new Error('bad_id');
+        current = await getProduct(idParam);
+      } catch {
+        showMessage(loadError, 'Could not load the editor. Please reload the page.', 'error');
+        return;
+      }
+      if (!current) {
+        showMessage(loadError, 'That product does not exist, or you cannot open it.', 'error');
+        return;
+      }
+    }
+
+    // ----- Elements -----
+    const form = $<HTMLFormElement>('product-form');
+    const f = {
+      name: $<HTMLInputElement>('f-name'),
+      slug: $<HTMLInputElement>('f-slug'),
+      category: $<HTMLSelectElement>('f-category'),
+      price: $<HTMLInputElement>('f-price'),
+      availability: $<HTMLSelectElement>('f-availability'),
+      contactType: $<HTMLSelectElement>('f-contact-type'),
+      contactValue: $<HTMLInputElement>('f-contact-value'),
+      featured: $<HTMLInputElement>('f-featured'),
+      description: $<HTMLTextAreaElement>('f-description'),
+    };
+    const msg = $('msg');
+    const saveBtn = $<HTMLButtonElement>('btn-save');
+    const publishBtn = $<HTMLButtonElement>('btn-publish');
+    const unpublishBtn = $<HTMLButtonElement>('btn-unpublish');
+    const deleteBtn = $<HTMLButtonElement>('btn-delete');
+    const addImagesBtn = $<HTMLButtonElement>('btn-add-images');
+    const fileImages = $<HTMLInputElement>('file-images');
+    const grid = $('img-grid');
+    const imagesInfo = $('images-info');
+    const contactField = $('contact-value-field');
+    const contactHint = $('contact-hint');
+
+    // Fill the fixed dropdowns.
+    const fillSelect = (sel: HTMLSelectElement, list: readonly { value: string; label: string }[]) =>
+      sel.replaceChildren(
+        ...list.map((i) => {
+          const o = document.createElement('option');
+          o.value = i.value;
+          o.textContent = i.label;
+          return o;
+        })
+      );
+    fillSelect(f.category, PRODUCT_CATEGORIES);
+    fillSelect(f.availability, AVAILABILITY);
+    fillSelect(f.contactType, CONTACT_TYPES);
+
+    // ----- State -----
+    let items: Item[] = [];
+    let dirty = false;
+    let busy = false;
+    let slugTouched = false;
+    const newId = makeUuid(); // used only when creating
+
+    // ----- Image list -----
+    function tool(label: string, aria: string, onClick: () => void) {
+      const b = document.createElement('button');
+      b.type = 'button'; // must not submit the form
+      b.className = 'mini-btn';
+      b.textContent = label;
+      b.setAttribute('aria-label', aria);
+      b.addEventListener('click', onClick);
+      return b;
+    }
+
+    function renderImages() {
+      grid.replaceChildren(
+        ...items.map((it, i) => {
+          const tile = document.createElement('div');
+          tile.className = 'img-tile';
+
+          const img = document.createElement('img');
+          img.src = it.preview;
+          img.alt = `Product image ${i + 1}`;
+          tile.append(img);
+
+          if (i === 0) {
+            const tag = document.createElement('span');
+            tag.className = 'tag-main';
+            tag.textContent = 'Main';
+            tile.append(tag);
+          }
+
+          const tools = document.createElement('div');
+          tools.className = 'tile-tools';
+          const up = tool('←', 'Move earlier', () => {
+            const at = items.indexOf(it);
+            if (at > 0) [items[at - 1], items[at]] = [items[at], items[at - 1]];
+            dirty = true;
+            renderImages();
+          });
+          const down = tool('→', 'Move later', () => {
+            const at = items.indexOf(it);
+            if (at < items.length - 1) [items[at + 1], items[at]] = [items[at], items[at + 1]];
+            dirty = true;
+            renderImages();
+          });
+          const del = tool('✕', 'Remove image', () => {
+            if (it.variants) URL.revokeObjectURL(it.preview);
+            items = items.filter((x) => x !== it);
+            dirty = true;
+            renderImages();
+          });
+          up.disabled = i === 0;
+          down.disabled = i === items.length - 1;
+          tools.append(up, down, del);
+          tile.append(tools);
+          return tile;
+        })
+      );
+      addImagesBtn.disabled = busy || items.length >= MAX_IMAGES;
+      imagesInfo.textContent =
+        items.length === 0
+          ? `No images yet. Add up to ${MAX_IMAGES}. The first one is the main picture.`
+          : `${items.length} of ${MAX_IMAGES} images. The first one is the main picture.`;
+    }
+
+    fileImages.addEventListener('change', async () => {
+      const files = Array.from(fileImages.files ?? []);
+      fileImages.value = '';
+      if (files.length === 0) return;
+
+      const room = MAX_IMAGES - items.length;
+      if (room <= 0) return showMessage(msg, `A product can have at most ${MAX_IMAGES} images.`, 'error');
+
+      showMessage(msg, 'Preparing images…');
+      let failure = '';
+      for (const file of files.slice(0, room)) {
+        try {
+          const v = await processImage(file);
+          items.push({ variants: v, preview: URL.createObjectURL(v.thumb) });
+        } catch (err) {
+          failure = imageError(err);
+        }
+      }
+      dirty = true;
+      renderImages();
+
+      if (failure) showMessage(msg, failure, 'error');
+      else if (files.length > room) showMessage(msg, `Only ${room} more fit. The rest were skipped.`);
+      else showMessage(msg, '');
+    });
+    addImagesBtn.addEventListener('click', () => fileImages.click());
+
+    // ----- Contact -----
+    function renderContact() {
+      const type = f.contactType.value;
+      contactField.hidden = !type;
+      if (type) {
+        f.contactValue.placeholder = CONTACT_HINTS[type].placeholder;
+        contactHint.textContent = CONTACT_HINTS[type].text;
+      }
+    }
+    f.contactType.addEventListener('change', renderContact);
+
+    // ----- Rendering -----
+    function renderButtons() {
+      const published = current?.status === 'published';
+      const canPublish = can(access, 'products.publish');
+      saveBtn.textContent = published ? 'Save changes' : 'Save draft';
+      saveBtn.dataset.target = published ? 'published' : 'draft';
+      publishBtn.hidden = published || !canPublish;
+      unpublishBtn.hidden = !published || !canPublish;
+      deleteBtn.hidden = !current || !can(access, 'products.delete');
+      $('status-label').textContent = !current ? 'New product' : published ? 'Published' : 'Draft';
+      f.slug.readOnly = !!current;
+      $('slug-hint').textContent = current
+        ? 'The web address is fixed after the first save.'
+        : 'Becomes /marketplace/your-address/. It cannot be changed after the first save.';
+    }
+
+    function setBusy(on: boolean) {
+      busy = on;
+      [saveBtn, publishBtn, unpublishBtn, deleteBtn].forEach((b) => (b.disabled = on));
+      renderImages();
+    }
+
+    function fillForm() {
+      f.name.value = current?.name ?? '';
+      f.slug.value = current?.slug ?? '';
+      f.category.value = current?.category ?? 'other';
+      f.price.value = current?.price_idr === null || current?.price_idr === undefined ? '' : String(current.price_idr);
+      f.availability.value = current?.availability ?? 'available';
+      f.contactType.value = current?.contact_type ?? '';
+      f.contactValue.value = current?.contact_value ?? '';
+      f.featured.checked = current?.featured ?? false;
+      f.description.value = current?.description ?? '';
+      items.forEach((it) => it.variants && URL.revokeObjectURL(it.preview));
+      items = (current?.image_urls ?? []).map((u, i) => ({
+        url: u,
+        thumb: current!.thumb_urls[i],
+        preview: current!.thumb_urls[i] ?? u,
+      }));
+      renderContact();
+      renderImages();
+    }
+
+    fillForm();
+    renderButtons();
+    form.hidden = false;
+    dirty = false;
+
+    // ----- Interactions -----
+    form.addEventListener('input', () => (dirty = true));
+    window.addEventListener('beforeunload', (ev) => {
+      if (dirty) ev.preventDefault();
+    });
+
+    f.name.addEventListener('input', () => {
+      if (!current && !slugTouched) f.slug.value = slugify(f.name.value).slice(0, 120);
+    });
+    f.slug.addEventListener('input', () => (slugTouched = true));
+
+    // ----- Saving -----
+    async function save(target: Target) {
+      if (busy) return;
+      showMessage(msg, '');
+
+      const name = f.name.value.trim();
+      const slug = current?.slug ?? f.slug.value.trim();
+
+      if (!name) return showMessage(msg, 'Please enter a name.', 'error');
+      if (!current) {
+        if (!SLUG_RE.test(slug) || slug.length > 120)
+          return showMessage(msg, 'The web address may only use lowercase letters, numbers and single hyphens.', 'error');
+        if (RESERVED_SLUGS.includes(slug))
+          return showMessage(msg, `"${slug}" is reserved. Choose a different web address.`, 'error');
+      }
+
+      // Price: empty means "ask for price".
+      let price_idr: number | null = null;
+      const priceText = f.price.value.trim();
+      if (priceText) {
+        const n = Number(priceText);
+        if (!Number.isInteger(n) || n < 0 || n > 1_000_000_000)
+          return showMessage(msg, 'The price must be a whole number of rupiah, up to 1,000,000,000.', 'error');
+        price_idr = n;
+      }
+
+      // Contact: either both parts or neither.
+      let contact_type: ContactType | null = null;
+      let contact_value: string | null = null;
+      if (f.contactType.value) {
+        const result = normalizeContact(f.contactType.value as ContactType, f.contactValue.value);
+        if ('error' in result) return showMessage(msg, result.error, 'error');
+        contact_type = f.contactType.value as ContactType;
+        contact_value = result.value;
+      }
+
+      if (target === 'published' && items.length === 0 && current?.status !== 'published') {
+        if (!confirm('This product has no images. Publish it anyway?')) return;
+      }
+
+      setBusy(true);
+      showMessage(msg, 'Saving…');
+
+      const productId = current?.id ?? newId;
+      const uploaded: string[] = []; // rolled back if the save fails
+
+      try {
+        // Upload new pictures (in order) and build the final lists.
+        const image_urls: string[] = [];
+        const thumb_urls: string[] = [];
+        for (const it of items) {
+          if (it.url && it.thumb) {
+            image_urls.push(it.url);
+            thumb_urls.push(it.thumb);
+          } else if (it.variants) {
+            const d = await uploadProductFile(productId, 'display', it.variants.display, extensionFor(it.variants.display));
+            uploaded.push(d.path);
+            const t = await uploadProductFile(productId, 'thumb', it.variants.thumb, extensionFor(it.variants.thumb));
+            uploaded.push(t.path);
+            image_urls.push(d.url);
+            thumb_urls.push(t.url);
+          }
+        }
+
+        // Files that were attached before but are not in the final lists are obsolete.
+        const keep = new Set([...image_urls, ...thumb_urls]);
+        const obsolete = [...(current?.image_urls ?? []), ...(current?.thumb_urls ?? [])]
+          .filter((u) => !keep.has(u))
+          .map(pathFromUrl);
+
+        const row: ProductInput = {
+          name,
+          description: f.description.value.replace(/\r\n/g, '\n').trim(),
+          price_idr,
+          category: f.category.value,
+          availability: f.availability.value,
+          image_urls,
+          thumb_urls,
+          contact_type,
+          contact_value,
+          featured: f.featured.checked,
+          status: target,
+        };
+
+        const saved = current
+          ? await updateProduct(current.id, row)
+          : await createProduct({ ...row, id: productId, slug });
+
+        await removeFiles(obsolete); // best effort
+
+        const wasNew = !current;
+        current = saved;
+        dirty = false;
+
+        if (wasNew) history.replaceState(null, '', `${location.pathname}?id=${saved.id}`);
+        fillForm();
+        renderButtons();
+        showMessage(
+          msg,
+          target === 'published'
+            ? 'Saved and published. It appears on the site after the next rebuild.'
+            : 'Saved as a draft.',
+          'ok'
+        );
+      } catch (err) {
+        await removeFiles(uploaded); // nothing half-finished is left behind
+        showMessage(msg, productError(err), 'error');
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      save((saveBtn.dataset.target as Target) ?? 'draft');
+    });
+    publishBtn.addEventListener('click', () => save('published'));
+    unpublishBtn.addEventListener('click', () => save('draft'));
+
+    deleteBtn.addEventListener('click', async () => {
+      if (!current || busy) return;
+      if (!confirm(`Delete “${current.name}”? Its images are removed too. This cannot be undone.`)) return;
+      setBusy(true);
+      showMessage(msg, 'Deleting…');
+      try {
+        const files = [...current.image_urls, ...current.thumb_urls].map(pathFromUrl);
+        await deleteProduct(current.id);
+        await removeFiles(files);
+        dirty = false;
+        location.replace(url('admin/products/'));
+      } catch (err) {
+        showMessage(msg, productError(err), 'error');
+        setBusy(false);
+      }
+    });
+  }
+
+  main();
+</script>

@@ -1,0 +1,14 @@
+---
+// src/components/JsonLd.astro
+// Structured data for search engines. Use it inside a layout's head slot:
+//   <JsonLd slot="head" data={{ ... }} />
+interface Props {
+  data: Record<string, unknown>;
+}
+const { data } = Astro.props;
+
+// "<" is escaped so content can never close the script tag early.
+const json = JSON.stringify(data).replace(/</g, '\\u003c');
+---
+
+<script type="application/ld+json" set:html={json} />
