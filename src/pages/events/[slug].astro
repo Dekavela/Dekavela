@@ -1,5 +1,5 @@
 ---
-// src/pages/events/[slug].astro
+
 import type { InferGetStaticPropsType } from 'astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import StatusBadge from '../../components/StatusBadge.astro';
@@ -12,20 +12,7 @@ import ShareButton from '../../components/ShareButton.astro';
 import JsonLd from '../../components/JsonLd.astro';
 import { site } from '../../lib/site';
 
-const eventData = {
-  '@context': 'https://schema.org',
-  '@type': 'Event',
-  name: event.title,
-  description: event.summary,
-  startDate: event.start,
-  endDate: event.end,
-  eventStatus: 'https://schema.org/EventScheduled',
-  eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
-  location: { '@type': 'Place', name: event.location, address: event.location },
-  image: event.cover,
-  organizer: { '@type': 'Organization', name: site.name },
-};
-
+// Generate one static page for each event.
 export function getStaticPaths() {
   return getAllEvents().map((event) => ({
     params: { slug: event.slug },
@@ -36,12 +23,38 @@ export function getStaticPaths() {
 type Props = InferGetStaticPropsType<typeof getStaticPaths>;
 const { event } = Astro.props as Props;
 
+// Related posts
 const relatedPosts = getPostsByEvent(event.slug);
 
+// Navigation
 const backHref =
   event.status === 'completed' ? url('events/archive/') : url('events/');
+
 const backLabel =
   event.status === 'completed' ? 'Back to archive' : 'Back to events';
+
+// Structured data (JSON-LD)
+const eventData = {
+  '@context': 'https://schema.org',
+  '@type': 'Event',
+  name: event.title,
+  description: event.summary,
+  startDate: event.start,
+  endDate: event.end,
+  eventStatus: 'https://schema.org/EventScheduled',
+  eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+  location: {
+    '@type': 'Place',
+    name: event.location,
+    address: event.location,
+  },
+  image: event.cover,
+  organizer: {
+    '@type': 'Organization',
+    name: site.name,
+  },
+};
+
 ---
 
 <BaseLayout title={`${event.title} — Dekavela`} description={event.summary} image={event.cover}>
