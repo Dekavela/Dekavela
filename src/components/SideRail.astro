@@ -132,7 +132,7 @@ const links = [
         labelEl.setAttribute('data-i18n', 'Sign in');
         labelEl.textContent = tr('Sign in');
         avatarEl.hidden = true;
-        iconEl.hidden = false;
+        iconEl.removeAttribute('hidden');
         return;
       }
 
@@ -140,7 +140,7 @@ const links = [
       link.setAttribute('aria-label', 'Your account: ' + who.name);
       labelEl.removeAttribute('data-i18n');
       labelEl.textContent = who.name;
-      iconEl.hidden = true;
+      iconEl.setAttribute('hidden', '');
       avatarEl.hidden = false;
       initialsEl.textContent = initialsOf(who.name);
 
@@ -198,6 +198,44 @@ const links = [
 
     window.__dekavelaRail = { paint: paint, showDash: showDash, ROLE_KEY: ROLE_KEY, NAV_KEY: NAV_KEY };
     if (i18n) i18n.apply(); // translate the labels that were just added
+  })();
+</script>
+
+<!-- Keeps the rail open across a page change, so the view transition sees the same rail twice. -->
+<script is:inline>
+  (function () {
+    var rail = document.querySelector('[data-rail]');
+    if (!rail) return;
+    var KEY = 'dekavela:rail-open';
+    var canHover = window.matchMedia('(hover: hover)').matches;
+    if (!canHover) return;
+
+    // Mouse click on a rail link: remember that the rail was open.
+    rail.addEventListener('click', function (ev) {
+      if (ev.detail > 0 && ev.target.closest('a')) {
+        try { sessionStorage.setItem(KEY, '1'); } catch (e) {}
+      }
+    });
+
+    var wasOpen = false;
+    try {
+      wasOpen = sessionStorage.getItem(KEY) === '1';
+      sessionStorage.removeItem(KEY);
+    } catch (e) {}
+    if (!wasOpen) return;
+
+    // Start open with no animation, so the first frame matches the old page.
+    rail.classList.add('open', 'instant');
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () { rail.classList.remove('instant'); });
+    });
+
+    // Then close smoothly as soon as the mouse is not on the rail.
+    function close() { rail.classList.remove('open'); }
+    rail.addEventListener('pointerleave', close, { once: true });
+    document.addEventListener('pointermove', function (ev) {
+      if (!rail.contains(ev.target)) close();
+    }, { once: true, passive: true });
   })();
 </script>
 
@@ -315,6 +353,21 @@ const links = [
     }
   }
 
+  /* Held open after a page change (see the script above). */
+  .rail.open {
+    width: var(--rail-open);
+    box-shadow: 12px 0 32px rgba(0, 0, 0, 0.1);
+  }
+  .rail.open .label {
+    opacity: 1;
+    transform: none;
+    transition-delay: 80ms;
+  }
+  .rail.instant,
+  .rail.instant .label {
+    transition: none !important;
+  }
+  
   .avatar {
     display: grid;
     place-items: center;

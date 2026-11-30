@@ -9,6 +9,7 @@ import Footer from '../components/Footer.astro';
 import { url } from '../lib/url';
 import { site } from '../lib/site';
 import SideRail from '../components/SideRail.astro';
+import ScrollDots from '../components/ScrollDots.astro';
 
 interface Props {
   title?: string;
@@ -57,6 +58,7 @@ const csp = [
       (function () {
         var d = document.documentElement;
         d.classList.add('js');
+        if (location.pathname.indexOf('/admin/') === -1) d.classList.add('protect'); // copy protection everywhere except admin
         try {
           var th = localStorage.getItem('dekavela:theme');
           // First visit follows the visitor's system. To always start light, replace the matchMedia part with 'light'.
@@ -93,6 +95,7 @@ const csp = [
     <a class="skip-link" href="#main">Skip to content</a>
     <Nav />
     <SideRail />
+    <ScrollDots />
     <main id="main">
       <slot />
     </main>
@@ -145,6 +148,9 @@ const csp = [
           io.observe(el);
         });
       })();
+    </script>
+    <script>
+      import '../lib/protect';
     </script>
   </body>
 </html>

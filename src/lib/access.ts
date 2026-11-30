@@ -8,8 +8,43 @@ import { getSession } from './auth';
 export type Role = 'user' | 'editor' | 'admin' | 'super_admin';
 export const ROLES: Role[] = ['user', 'editor', 'admin', 'super_admin'];
 
-export const roleLabel = (r: string) =>
-  r === 'super_admin' ? 'Super admin' : r.charAt(0).toUpperCase() + r.slice(1);
+const ROLE_LABELS: Record<string, string> = {
+  super_admin: 'Owner',
+  admin: 'Admin',
+  editor: 'Editor',
+  user: 'Member',
+};
+export const roleLabel = (r: string) => ROLE_LABELS[r] ?? r;
+
+const PERMISSION_LABELS: Record<string, string> = {
+  'posts.create': 'Create posts',
+  'posts.edit': 'Edit posts',
+  'posts.publish': 'Publish posts',
+  'posts.delete': 'Delete posts',
+  'events.create': 'Create events',
+  'events.edit': 'Edit events',
+  'events.publish': 'Publish events',
+  'events.delete': 'Delete events',
+  'products.create': 'Add products',
+  'products.edit': 'Edit products',
+  'products.publish': 'Publish products',
+  'products.delete': 'Delete products',
+  'uploads.write': 'Upload images',
+  'categories.manage': 'Manage categories',
+  'users.view': 'View accounts',
+  'users.set_editor': 'Manage Editors',
+  'users.set_admin': 'Manage Admins and Owners',
+  'settings.manage': 'Change site settings',
+  'site.publish': 'Publish the website',
+  'audit.view': 'View activity log',
+};
+
+/** Friendly name for a permission. Unknown ones become "Some thing" from "some.thing". */
+export const permissionLabel = (p: string) => {
+  if (PERMISSION_LABELS[p]) return PERMISSION_LABELS[p];
+  const text = p.replace(/[._]/g, ' ').trim();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
 
 export interface Access {
   userId: string;

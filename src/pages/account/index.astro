@@ -112,6 +112,7 @@ import AvatarCropper from '../../components/AvatarCropper.astro';
 
 <script>
   import { authAvailable, getSession, signOut, showMessage } from '../../lib/auth';
+  import { roleLabel } from '../../lib/access';
   import {
     getMyProfile, updateDisplayName, uploadAvatarBlob, removeAvatar, type Profile,
   } from '../../lib/profile';
@@ -175,7 +176,7 @@ import AvatarCropper from '../../components/AvatarCropper.astro';
     const render = () => {
       nameInput.value = profile.display_name;
       $('email').textContent = email;
-      $('role').textContent = profile.role;
+      $('role').textContent = roleLabel(profile.role);
       initials.textContent = initialsOf(profile.display_name || email);
       if (profile.avatar_url) {
         img.src = profile.avatar_url;

@@ -691,6 +691,16 @@ html.js .reveal.in {
   ::view-transition-new(page) {
     animation: 320ms var(--ease) both vt-in;
   }
+    /* The rail must not cross-fade: old and new are identical, so show the new one at once. */
+  ::view-transition-group(side-rail) {
+    animation-duration: 0s;
+  }
+  ::view-transition-old(side-rail) {
+    display: none;
+  }
+  ::view-transition-new(side-rail) {
+    animation: none;
+  }
 }
 @keyframes vt-out {
   to { opacity: 0; }
@@ -705,4 +715,32 @@ html.js .reveal.in {
   body {
     padding-left: var(--rail-w);
   }
+}
+
+/* ---------- Hidden scrollbar ---------- */
+/* Scrolling still works with wheel, touch and keyboard. The dots on the right replace the bar. */
+html {
+  scrollbar-width: none;
+}
+html::-webkit-scrollbar {
+  display: none;
+}
+
+/* ---------- Copy protection (see src/lib/protect.ts) ---------- */
+html.protect body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;        /* iOS long-press menu on images and links */
+}
+html.protect img {
+  -webkit-user-drag: none;
+  user-drag: none;
+}
+html.protect input,
+html.protect textarea,
+html.protect select,
+html.protect [contenteditable='true'],
+html.protect [data-allow-select] {
+  -webkit-user-select: text;
+  user-select: text;
 }

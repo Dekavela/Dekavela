@@ -1,0 +1,150 @@
+---
+// src/components/ScrollDots.astro
+// Replaces the scrollbar: one dot per top-level <section> inside <main>.
+// Label = data-dot="..." on the section, else its first h1/h2, else its eyebrow, else "Section N".
+// Shown only when the page has 2+ sections.
+---
+
+<nav class="sd-nav" aria-label="Page sections" data-dots hidden></nav>
+
+<!-- is:global because the dots are created by JavaScript. -->
+<style is:global>
+  .sd-nav {
+    position: fixed;
+    top: 50%;
+    right: 0.6rem;
+    z-index: 40;                       /* below the header (50) and the sidebars (55+) */
+    display: flex;
+    flex-direction: column;
+    transform: translateY(-50%);
+  }
+  .sd-btn {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-text);
+    cursor: pointer;
+  }
+  .sd-btn::before {
+    content: '';
+    width: 10px;
+    height: 10px;
+    border: 1.5px solid currentColor;
+    border-radius: 50%;
+    background: transparent;
+    box-shadow: 0 0 0 2px var(--color-bg);   /* keeps the dot readable over images */
+    transition: background var(--duration) var(--ease), transform var(--duration) var(--ease);
+  }
+  .sd-btn[aria-current='true']::before {
+    background: currentColor;                /* solid = you are here */
+    transform: scale(1.15);
+  }
+  .sd-btn:hover::before {
+    transform: scale(1.3);
+  }
+  .sd-tip {
+    position: absolute;
+    right: 100%;
+    top: 50%;
+    margin-right: 0.4rem;
+    padding: 0.3rem 0.7rem;
+    background: var(--color-text);
+    color: var(--color-bg);
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(6px, -50%);
+    transition: opacity 200ms var(--ease), transform 200ms var(--ease);
+  }
+  .sd-btn:focus-visible .sd-tip {
+    opacity: 1;
+    transform: translate(0, -50%);
+  }
+  @media (hover: hover) {
+    .sd-btn:hover .sd-tip {
+      opacity: 1;
+      transform: translate(0, -50%);
+    }
+  }
+  @media (max-width: 760px) {
+    .sd-nav { right: 0.1rem; }
+  }
+</style>
+
+<script>
+  const nav = document.querySelector<HTMLElement>('[data-dots]');
+
+  if (nav) {
+    const sections = Array.from(document.querySelectorAll<HTMLElement>('main section')).filter(
+      (s) => !s.parentElement?.closest('section') && s.offsetHeight > 0 // top-level and visible only
+    );
+
+    if (sections.length >= 2) {
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      const labelOf = (el: HTMLElement, i: number) => {
+        if (el.dataset.dot) return el.dataset.dot;
+        const h = el.querySelector('h1, h2') ?? el.querySelector('.eyebrow');
+        const text = h?.textContent?.replace(/\s+/g, ' ').trim();
+        return text ? text.slice(0, 40) : `Section ${i + 1}`;
+      };
+
+      const buttons = sections.map((section, i) => {
+        const label = labelOf(section, i);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'sd-btn';
+        btn.setAttribute('aria-label', label);
+
+        const tip = document.createElement('span');
+        tip.className = 'sd-tip';
+        tip.setAttribute('aria-hidden', 'true');
+        tip.textContent = label; // textContent, never innerHTML
+        btn.append(tip);
+
+        btn.addEventListener('click', () => {
+          section.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+        });
+        return btn;
+      });
+
+      nav.append(...buttons);
+      nav.hidden = false;
+
+      let queued = false;
+      const update = () => {
+        queued = false;
+        const line = window.innerHeight * 0.4; // a section counts once its top passes 40% of the screen
+        let active = 0;
+        sections.forEach((s, i) => {
+          if (s.getBoundingClientRect().top <= line) active = i;
+        });
+        const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+        if (atBottom) active = sections.length - 1;
+        buttons.forEach((b, i) => {
+          if (i === active) b.setAttribute('aria-current', 'true');
+          else b.removeAttribute('aria-current');
+        });
+      };
+      const queue = () => {
+        if (!queued) {
+          queued = true;
+          requestAnimationFrame(update);
+        }
+      };
+
+      window.addEventListener('scroll', queue, { passive: true });
+      window.addEventListener('resize', queue);
+      window.addEventListener('load', queue);
+      update();
+    }
+  }
+</script>
