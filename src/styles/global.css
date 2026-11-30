@@ -698,3 +698,11 @@ html.js .reveal.in {
 @keyframes vt-in {
   from { opacity: 0; }
 }
+
+/* ---------- Left rail (desktop only) ---------- */
+/* The rail is fixed and overlays the page when it expands, so content only needs the collapsed width. */
+@media (min-width: 761px) {
+  body {
+    padding-left: var(--rail-w);
+  }
+}

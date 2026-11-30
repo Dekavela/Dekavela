@@ -27,6 +27,8 @@
   --container: 1600px;
   --gutter: clamp(1rem, 3vw, 2rem);
   --header-h: 72px;
+  --rail-w: 4.5rem;     /* collapsed width of the left rail */
+  --rail-open: 15rem;   /* width when expanded */
 
   /* Spacing scale */
   --space-1: 0.5rem;

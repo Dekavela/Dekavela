@@ -48,10 +48,6 @@ import AvatarCropper from '../../components/AvatarCropper.astro';
           <div><dt>Role</dt><dd id="role"></dd></div>
         </dl>
 
-        <p id="admin-link-wrap" hidden>
-          <a class="btn" href={url('admin/')}>Open dashboard</a>
-        </p>
-
         <div class="bottom">
           <button class="btn btn--ghost" type="button" id="signout">Sign out</button>
         </div>
@@ -190,7 +186,6 @@ import AvatarCropper from '../../components/AvatarCropper.astro';
         initials.hidden = false;
       }
       removeBtn.hidden = !profile.avatar_url;
-      $('admin-link-wrap').hidden = profile.role === 'user';
     };
     render();
 

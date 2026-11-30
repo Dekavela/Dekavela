@@ -1,0 +1,437 @@
+---
+// src/components/SideRail.astro
+// Left icon rail. Collapsed = icons only. On hover (or keyboard focus) it expands and shows names.
+// To use real icons later: replace the `icon` strings below (SVG inner markup, 24x24 viewBox).
+import { url } from '../lib/url';
+
+const path = Astro.url.pathname;
+const isActive = (href: string) =>
+  href === '' ? path === url() : path.startsWith(url(href));
+
+const accountsConfigured = Boolean(
+  import.meta.env.PUBLIC_SUPABASE_URL && import.meta.env.PUBLIC_SUPABASE_ANON_KEY
+);
+
+const ICON = {
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
+  about: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>',
+  events: '<rect x="3" y="4.5" width="18" height="16" rx="1"/><path d="M3 9.5h18M8 3v3M16 3v3"/>',
+  gallery: '<rect x="3" y="3.5" width="18" height="17" rx="1"/><circle cx="9" cy="9.5" r="1.5"/><path d="m21 16-5-5-9 9"/>',
+  marketplace: '<path d="M5 8h14l-1 12H6L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+  archive: '<rect x="3" y="4" width="18" height="4.5"/><path d="M5 8.5V20h14V8.5"/><path d="M10 12.5h4"/>',
+  bell: '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16Z"/><path d="M10 21h4"/>',
+  dashboard: '<rect x="3" y="3" width="7.5" height="9" rx="1"/><rect x="13.5" y="3" width="7.5" height="5" rx="1"/><rect x="13.5" y="11" width="7.5" height="10" rx="1"/><rect x="3" y="15" width="7.5" height="6" rx="1"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+};
+
+const links = [
+  { label: 'Home', href: '', icon: ICON.home },
+  { label: 'About', href: 'about/', icon: ICON.about },
+  { label: 'Events', href: 'events/', icon: ICON.events },
+  { label: 'Gallery', href: 'gallery/', icon: ICON.gallery },
+  { label: 'Marketplace', href: 'marketplace/', icon: ICON.marketplace },
+  { label: 'Archive', href: 'archive/', icon: ICON.archive },
+];
+---
+
+<aside class="rail" aria-label="Quick navigation" data-rail>
+  <ul>
+    {links.map((l) => (
+      <li>
+        <a class="item" href={url(l.href)} aria-current={isActive(l.href) ? 'page' : undefined}>
+          <span class="slot">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={l.icon} />
+          </span>
+          <span class="label" data-i18n={l.label}>{l.label}</span>
+        </a>
+      </li>
+    ))}
+
+    <!-- Utilities: pushed to the bottom. Remove "util-start" from the first one to keep everything at the top. -->
+    <li class="util-start">
+      <!-- Placeholder: no action yet -->
+      <button class="item" type="button" title="Coming soon" aria-disabled="true">
+        <span class="slot">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={ICON.bell} />
+        </span>
+        <span class="label" data-i18n="Notification">Notification</span>
+      </button>
+    </li>
+
+    <!-- Hidden until the script confirms this person is staff. The database still protects /admin. -->
+    <li data-rail-dashboard hidden>
+      <a class="item" href={url('admin/')} aria-current={path.startsWith(url('admin/')) ? 'page' : undefined}>
+        <span class="slot">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={ICON.dashboard} />
+        </span>
+        <span class="label" data-i18n="Dashboard">Dashboard</span>
+      </a>
+    </li>
+
+    <li hidden={!accountsConfigured}>
+      <a
+        class="item"
+        href={url('login/')}
+        data-rail-account
+        data-href-login={url('login/')}
+        data-href-account={url('account/')}
+        aria-current={path.startsWith(url('account/')) ? 'page' : undefined}
+      >
+        <span class="slot">
+          <svg class="ico" data-rail-usericon viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
+            set:html={ICON.user} />
+          <span class="avatar" data-rail-avatar hidden>
+            <img data-rail-img alt="" width="36" height="36" decoding="sync" hidden />
+            <span data-rail-initials aria-hidden="true" hidden></span>
+          </span>
+        </span>
+        <span class="label" data-rail-label data-i18n="Sign in">Sign in</span>
+      </a>
+    </li>
+  </ul>
+</aside>
+
+<!-- Runs before first paint: paints the cached photo and the Dashboard button, so nothing flickers. -->
+<script is:inline>
+  (function () {
+    var rail = document.querySelector('[data-rail]');
+    if (!rail) return;
+    var NAV_KEY = 'dekavela:nav-user';
+    var ROLE_KEY = 'dekavela:rail-role';
+
+    var i18n = window.__dekavelaI18n;
+    var tr = function (k) { return i18n ? i18n.t(k) : k; };
+
+    var link = rail.querySelector('[data-rail-account]');
+    var dashItem = rail.querySelector('[data-rail-dashboard]');
+    var avatarEl = rail.querySelector('[data-rail-avatar]');
+    var imgEl = rail.querySelector('[data-rail-img]');
+    var initialsEl = rail.querySelector('[data-rail-initials]');
+    var iconEl = rail.querySelector('[data-rail-usericon]');
+    var labelEl = rail.querySelector('[data-rail-label]');
+    var painted = null;
+
+    function initialsOf(text) {
+      return String(text).trim().split(/\s+/).map(function (w) { return w[0]; })
+        .slice(0, 2).join('').toUpperCase() || '?';
+    }
+
+    // who = null (signed out) | { name, avatar }  avatar: "address" = photo, null = none, undefined = not known yet
+    function paint(who) {
+      var sig = JSON.stringify(who);
+      if (sig === painted) return;
+      painted = sig;
+
+      if (!who) {
+        link.href = link.dataset.hrefLogin;
+        link.removeAttribute('aria-label');
+        labelEl.setAttribute('data-i18n', 'Sign in');
+        labelEl.textContent = tr('Sign in');
+        avatarEl.hidden = true;
+        iconEl.hidden = false;
+        return;
+      }
+
+      link.href = link.dataset.hrefAccount;
+      link.setAttribute('aria-label', 'Your account: ' + who.name);
+      labelEl.removeAttribute('data-i18n');
+      labelEl.textContent = who.name;
+      iconEl.hidden = true;
+      avatarEl.hidden = false;
+      initialsEl.textContent = initialsOf(who.name);
+
+      if (typeof who.avatar === 'string') {
+        initialsEl.hidden = true;
+        imgEl.hidden = false;
+        if (imgEl.getAttribute('src') !== who.avatar) {
+          imgEl.classList.remove('ready');
+          imgEl.onload = function () { imgEl.classList.add('ready'); };
+          imgEl.onerror = function () { imgEl.hidden = true; initialsEl.hidden = false; };
+          imgEl.src = who.avatar;
+        }
+        if (imgEl.complete && imgEl.naturalWidth > 0) imgEl.classList.add('ready');
+      } else {
+        imgEl.hidden = true;
+        initialsEl.hidden = who.avatar === undefined; // undefined = still loading: empty circle
+      }
+    }
+
+    function showDash(on) { dashItem.hidden = !on; }
+
+    function readJson(key) {
+      try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; }
+    }
+
+    function readUser() {
+      try {
+        for (var i = 0; i < localStorage.length; i++) {
+          var k = localStorage.key(i);
+          if (k && k.indexOf('sb-') === 0 && k.slice(-11) === '-auth-token') {
+            var s = JSON.parse(localStorage.getItem(k));
+            return s && s.user ? s.user : null;
+          }
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    var user = readUser();
+    if (!user) {
+      paint(null);
+      showDash(false);
+    } else {
+      var nav = readJson(NAV_KEY);
+      if (nav && nav.id === user.id) {
+        paint({ name: nav.name, avatar: nav.data || nav.avatar });
+      } else {
+        var meta = user.user_metadata && user.user_metadata.display_name;
+        var name = (typeof meta === 'string' && meta) || String(user.email || '').split('@')[0] || 'Account';
+        paint({ name: name, avatar: undefined });
+      }
+      var r = readJson(ROLE_KEY);
+      showDash(!!(r && r.id === user.id && r.staff));
+    }
+
+    window.__dekavelaRail = { paint: paint, showDash: showDash, ROLE_KEY: ROLE_KEY, NAV_KEY: NAV_KEY };
+    if (i18n) i18n.apply(); // translate the labels that were just added
+  })();
+</script>
+
+<style>
+  .rail {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 55;                       /* above the header (50), below the right sidebar (60+) */
+    width: var(--rail-w);
+    display: flex;
+    flex-direction: column;
+    padding-block: var(--space-2);
+    overflow: hidden;
+    background: var(--color-bg);
+    border-right: 1px solid var(--color-line);
+    transition: width 320ms var(--ease), box-shadow 320ms var(--ease);
+    view-transition-name: side-rail;   /* stays put while pages fade */
+  }
+  .rail:has(:focus-visible) {
+    width: var(--rail-open);
+    box-shadow: 12px 0 32px rgba(0, 0, 0, 0.1);
+  }
+  @media (hover: hover) {
+    .rail:hover {
+      width: var(--rail-open);
+      box-shadow: 12px 0 32px rgba(0, 0, 0, 0.1);
+    }
+  }
+
+  ul {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .util-start {
+    margin-top: auto;
+  }
+
+  .item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 3rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-muted);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: color var(--duration) var(--ease), background var(--duration) var(--ease);
+  }
+  .item:hover,
+  .item[aria-current='page'] {
+    color: var(--color-text);
+  }
+  .item:hover {
+    background: var(--color-surface);
+  }
+  .item[aria-current='page']::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.5rem;
+    bottom: 0.5rem;
+    width: 2px;
+    background: var(--color-text);
+  }
+  .item[aria-disabled='true'] {
+    cursor: default;
+  }
+
+  /* The icon always sits in a column exactly as wide as the collapsed rail, so it never shifts. */
+  .slot {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: calc(var(--rail-w) - 1px);
+  }
+  .ico {
+    width: 1.4rem;
+    height: 1.4rem;
+  }
+
+  .label {
+    padding-right: var(--space-2);
+    font-size: 0.8rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0;
+    transform: translateX(-6px);
+    transition: opacity 200ms var(--ease), transform 200ms var(--ease);
+  }
+  .item[aria-current='page'] .label {
+    font-weight: 600;
+  }
+  .rail:has(:focus-visible) .label {
+    opacity: 1;
+    transform: none;
+    transition-delay: 80ms;
+  }
+  @media (hover: hover) {
+    .rail:hover .label {
+      opacity: 1;
+      transform: none;
+      transition-delay: 80ms;
+    }
+  }
+
+  .avatar {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 1px solid var(--color-text);
+    border-radius: 50%;
+    overflow: hidden;
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-family: var(--font-display);
+    font-size: 0.8rem;
+  }
+  .avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;                 /* invisible until loaded: no half-loaded flash */
+  }
+  .avatar img.ready {
+    opacity: 1;
+  }
+
+  @media (max-width: 760px) {
+    .rail {
+      display: none;            /* phones use the right-hand sidebar */
+    }
+  }
+</style>
+
+<script>
+  // Keeps the photo and the Dashboard button correct after the first paint.
+  // One profile read gives the name, photo and role. The role here only decides what to SHOW;
+  // the database re-checks every admin action.
+  type Who = { name: string; avatar: string | null | undefined } | null;
+  type Bridge = {
+    paint: (who: Who) => void;
+    showDash: (on: boolean) => void;
+    ROLE_KEY: string;
+    NAV_KEY: string;
+  };
+  type SessionLike = {
+    user: { id: string; email?: string; user_metadata?: Record<string, unknown> };
+  } | null;
+
+  const rail = (window as unknown as { __dekavelaRail?: Bridge }).__dekavelaRail;
+  const configured = Boolean(
+    import.meta.env.PUBLIC_SUPABASE_URL && import.meta.env.PUBLIC_SUPABASE_ANON_KEY
+  );
+
+  const hasStoredSession = () => {
+    try {
+      return Object.keys(localStorage).some((k) => k.startsWith('sb-') && k.endsWith('-auth-token'));
+    } catch {
+      return false;
+    }
+  };
+
+  if (rail && configured) {
+    if (!hasStoredSession()) {
+      try {
+        localStorage.removeItem(rail.ROLE_KEY);
+      } catch {
+        /* ignore */
+      }
+    } else {
+      Promise.all([
+        import('../lib/auth'),
+        import('../lib/supabase/client'),
+        import('../lib/profile'),
+      ])
+        .then(async ([auth, client, profiles]) => {
+          async function refresh(session: SessionLike) {
+            if (!session) {
+              try { localStorage.removeItem(rail!.ROLE_KEY); } catch { /* ignore */ }
+              rail!.paint(null);
+              rail!.showDash(false);
+              return;
+            }
+            const id = session.user.id;
+            const meta = session.user.user_metadata?.display_name;
+            const fallback =
+              (typeof meta === 'string' && meta) || (session.user.email ?? '').split('@')[0] || 'Account';
+
+            try {
+              const p = await profiles.getMyProfile(id);
+              if (!p) return;
+
+              const staff = p.role !== 'user';
+              rail!.showDash(staff);
+              try {
+                localStorage.setItem(rail!.ROLE_KEY, JSON.stringify({ id, staff }));
+              } catch { /* ignore */ }
+
+              // Reuse the small data-image the navbar already cached, if it matches.
+              let data: string | null = null;
+              try {
+                const c = JSON.parse(localStorage.getItem(rail!.NAV_KEY) || 'null');
+                if (c && c.id === id && c.avatar === p.avatar_url) data = c.data ?? null;
+              } catch { /* ignore */ }
+
+              rail!.paint({ name: p.display_name || fallback, avatar: data || p.avatar_url });
+            } catch {
+              /* keep what is already shown */
+            }
+          }
+
+          await refresh(await auth.getSession());
+
+          client.supabase?.auth.onAuthStateChange((event, s) => {
+            if (event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') return;
+            setTimeout(() => refresh(s as SessionLike), 0); // deferred: calling Supabase inside this callback can deadlock
+          });
+        })
+        .catch(() => {
+          /* the first paint stays as it is */
+        });
+    }
+  }
+</script>
