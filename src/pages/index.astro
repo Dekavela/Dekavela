@@ -2,14 +2,18 @@
 // src/pages/index.astro
 import BaseLayout from '../layouts/BaseLayout.astro';
 import SectionHeading from '../components/SectionHeading.astro';
+import EventPanels from '../components/EventPanels.astro';
+import PostCard from '../components/PostCard.astro';
+import ProductCard from '../components/ProductCard.astro';
+import JsonLd from '../components/JsonLd.astro';
 import { url } from '../lib/url';
 import { organization as org } from '../data/organization';
-import PostCard from '../components/PostCard.astro';
 import { getRecentPosts } from '../lib/data/posts';
-import ProductCard from '../components/ProductCard.astro';
 import { getFeaturedProducts } from '../lib/data/products';
-import JsonLd from '../components/JsonLd.astro';
+import { getActiveEvents } from '../lib/data/events';
 import { site, socials } from '../lib/site';
+import GradientBackground from '../components/GradientBackground.astro';
+import { HERO_GRADIENT } from '../lib/config';
 
 const orgData = {
   '@context': 'https://schema.org',
@@ -21,85 +25,81 @@ const orgData = {
   sameAs: socials.map((s) => s.href).filter((h) => h.startsWith('https://')),
 };
 
+const upcoming = getActiveEvents().slice(0, 5); // how many panels to show
 const recentPosts = getRecentPosts(4);
 const featured = getFeaturedProducts(4);
 ---
 
 <BaseLayout title="Dekavela — DKV Organization">
   <JsonLd slot="head" data={orgData} />
-  <!-- Hero -->
-  <section class="hero container">
-    <p class="eyebrow">{org.department}</p>
-    <h1>Lorem ipsum <em>omak.</em></h1>
-    <p class="lead">{org.intro}</p>
-    <div class="actions">
-      <a class="btn" href={url('about/')}>About us</a>
-      <a class="btn btn--ghost" href={url('gallery/')}>See our work</a>
-    </div>
-  </section>
 
-  <!-- Vision & mission -->
-  <section class="section container vm">
-    <div>
-      <p class="eyebrow">Vision</p>
-      <p class="statement">{org.vision}</p>
-    </div>
-    <div>
-      <p class="eyebrow">Mission</p>
-      <ol class="missions">
-        {org.missions.map((m) => <li>{m}</li>)}
-      </ol>
-    </div>
-  </section>
-
-  <!-- Divisions -->
-  <section class="section container">
-    <SectionHeading
-      eyebrow="What we do"
-      title="Our divisions"
-      href={url('about/#divisions')}
-      linkLabel="Learn more"
-    />
-    <ul class="divisions">
-      {org.divisions.map((d, i) => (
-        <li>
-          <span class="num">{String(i + 1).padStart(2, '0')}</span>
-          <h3>{d.name}</h3>
-          <p>{d.description}</p>
-        </li>
-      ))}
-    </ul>
-  </section>
-
-    <!-- Recent work -->
-  <section class="section container">
-    <SectionHeading
-      eyebrow="Recent work"
-      title="From the studio"
-      href={url('gallery/')}
-      linkLabel="View gallery"
-    />
-    <div class="post-grid">
-      {recentPosts.map((p) => <PostCard post={p} />)}
-    </div>
-  </section>
-  
-  <!-- From the shop (only when something is featured) -->
-  {featured.length > 0 && (
-    <section class="section container">
-      <SectionHeading
-        eyebrow="Marketplace"
-        title="From the shop"
-        href={url('marketplace/')}
-        linkLabel="View marketplace"
-      />
-      <div class="post-grid">
-        {featured.map((p) => <ProductCard product={p} />)}
+  <!-- 1. Hero -->
+  <section class="hero-wrap">
+    {HERO_GRADIENT && <GradientBackground />}
+    <div class="hero container">
+      <p class="eyebrow">{org.department}</p>
+      <h1>Lorem ipsum <em>omak.</em></h1>
+      <p class="lead">{org.intro}</p>
+      <div class="actions">
+        <a class="btn" href={url('about/')}>About us</a>
+        <a class="btn btn--ghost" href={url('gallery/')}>See our work</a>
       </div>
-    </section>
-  )}
+    </div>
+  </section>
 
-  <!-- Explore (links go live in later phases) -->
+  <!-- 2. Two sides: vision & mission (left), divisions (right) -->
+  <section class="section container split">
+    <div class="side">
+      <div>
+        <p class="eyebrow">Vision</p>
+        <p class="statement">{org.vision}</p>
+      </div>
+      <div>
+        <p class="eyebrow">Mission</p>
+        <ol class="missions">
+          {org.missions.map((m) => <li>{m}</li>)}
+        </ol>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="side-head">
+        <p class="eyebrow">Our divisions</p>
+        <a class="more" href={url('about/#divisions')}>Learn more →</a>
+      </div>
+      <ul class="divisions">
+        {org.divisions.map((d, i) => (
+          <li>
+            <span class="num">{String(i + 1).padStart(2, '0')}</span>
+            <div>
+              <h3>{d.name}</h3>
+              <p>{d.description}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <!-- 3. Upcoming events -->
+  <section class="section container">
+    <SectionHeading
+      eyebrow="Now & next"
+      title="Upcoming events"
+      href={url('events/')}
+      linkLabel="All events"
+    />
+    {upcoming.length > 0 ? (
+      <EventPanels events={upcoming} />
+    ) : (
+      <p class="empty">
+        No upcoming events right now. Check back soon, or
+        <a class="line" href={url('events/archive/')}>browse past events</a>.
+      </p>
+    )}
+  </section>
+
+  <!-- 4. Explore -->
   <section class="section container">
     <SectionHeading eyebrow="Explore" title="Everything in one place" />
     <ul class="explore">
@@ -123,10 +123,44 @@ const featured = getFeaturedProducts(4);
       </li>
     </ul>
   </section>
+
+  <!-- 5. Recent work -->
+  <section class="section container">
+    <SectionHeading
+      eyebrow="Recent work"
+      title="From the studio"
+      href={url('gallery/')}
+      linkLabel="View gallery"
+    />
+    <div class="post-grid">
+      {recentPosts.map((p) => <PostCard post={p} />)}
+    </div>
+  </section>
+
+  <!-- 6. Marketplace (only when something is featured) -->
+  {featured.length > 0 && (
+    <section class="section container">
+      <SectionHeading
+        eyebrow="Marketplace"
+        title="From the shop"
+        href={url('marketplace/')}
+        linkLabel="View marketplace"
+      />
+      <div class="post-grid">
+        {featured.map((p) => <ProductCard product={p} />)}
+      </div>
+    </section>
+  )}
 </BaseLayout>
 
 <style>
+  .hero-wrap {
+    position: relative;
+    isolation: isolate;
+  }
   .hero {
+    position: relative;
+    z-index: 1;
     padding-block: var(--space-6) var(--space-5);
   }
   .hero h1 {
@@ -136,6 +170,18 @@ const featured = getFeaturedProducts(4);
   }
   .hero h1 em {
     font-style: italic;
+  }
+
+    /* Hero entrance: each line rises in, one after another. */
+  .hero > * {
+    animation: hero-in 900ms var(--ease) both;
+  }
+  .hero > :nth-child(2) { animation-delay: 90ms; }
+  .hero > :nth-child(3) { animation-delay: 180ms; }
+  .hero > :nth-child(4) { animation-delay: 270ms; }
+  @keyframes hero-in {
+    from { opacity: 0; transform: translateY(32px); }
+    to   { opacity: 1; transform: none; }
   }
   .lead {
     margin-top: var(--space-4);
@@ -150,11 +196,18 @@ const featured = getFeaturedProducts(4);
     gap: var(--space-2);
   }
 
-  .vm {
+  /* ----- Two-sided section ----- */
+  .split {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr 1fr;   /* change to 3fr 2fr to give the left side more room */
     gap: var(--space-5);
+    align-items: start;
     border-top: 1px solid var(--color-line);
+  }
+  .side {
+    display: grid;
+    gap: var(--space-4);
+    align-content: start;
   }
   .statement {
     margin-top: var(--space-2);
@@ -170,29 +223,52 @@ const featured = getFeaturedProducts(4);
     color: var(--color-muted);
   }
 
+  .side-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+  .more {
+    font-size: 0.8rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--color-text);
+  }
+
   .divisions {
     list-style: none;
-    margin: 0;
+    margin: calc(var(--space-2) * -1) 0 0;  /* pulls the list up under its heading */
     padding: 0;
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
     border-top: 1px solid var(--color-text);
   }
   .divisions li {
-    padding: var(--space-3) var(--space-3) var(--space-4) 0;
+    display: grid;
+    grid-template-columns: 2.5rem 1fr;
+    gap: var(--space-1);
+    padding-block: var(--space-2);
+    border-bottom: 1px solid var(--color-line);
   }
   .num {
+    padding-top: 0.45rem;
     font-size: 0.75rem;
     letter-spacing: 0.18em;
     color: var(--color-muted);
   }
   .divisions h3 {
-    margin: var(--space-2) 0 var(--space-1);
-    font-size: 1.8rem;
+    font-size: 1.5rem;
   }
   .divisions p {
+    margin-top: 0.2rem;
     color: var(--color-muted);
     font-size: 0.95rem;
+  }
+
+  .line {
+    margin-left: 0.3em;
+    border-bottom: 1px solid var(--color-text);
+    color: var(--color-text);
   }
 
   .explore {
@@ -223,18 +299,12 @@ const featured = getFeaturedProducts(4);
   }
 
   @media (max-width: 900px) {
-    .divisions {
-      grid-template-columns: 1fr 1fr;
+    .split {
+      grid-template-columns: 1fr;   /* stacks: vision & mission first, divisions below */
+      gap: var(--space-5);
     }
   }
   @media (max-width: 760px) {
-    .vm {
-      grid-template-columns: 1fr;
-      gap: var(--space-4);
-    }
-    .divisions {
-      grid-template-columns: 1fr;
-    }
     .explore a {
       flex-direction: column;
       gap: 0.25rem;

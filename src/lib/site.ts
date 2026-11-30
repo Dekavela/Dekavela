@@ -6,7 +6,9 @@ export const site = {
 };
 
 // href values are passed through url() in the components.
+// An empty href means the home page.
 export const navLinks = [
+  { label: 'Home', href: '' },
   { label: 'About', href: 'about/' },
   { label: 'Events', href: 'events/' },
   { label: 'Gallery', href: 'gallery/' },

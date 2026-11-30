@@ -68,9 +68,8 @@ async function toSquareBlob(file: File, size = 256): Promise<Blob> {
   return blob;
 }
 
-/** Uploads a new profile photo and returns its public address. */
-export async function uploadAvatar(userId: string, file: File): Promise<string> {
-  const blob = await toSquareBlob(file);
+/** Uploads an already-prepared square photo and returns its public address. */
+export async function uploadAvatarBlob(userId: string, blob: Blob): Promise<string> {
   const path = avatarPath(userId);
 
   const { error: upErr } = await client()
@@ -85,6 +84,11 @@ export async function uploadAvatar(userId: string, file: File): Promise<string> 
   const { error } = await client().from('profiles').update({ avatar_url: publicUrl }).eq('id', userId);
   if (error) throw error;
   return publicUrl;
+}
+
+/** Old one-step version (no editor). Kept in case you want it elsewhere. */
+export async function uploadAvatar(userId: string, file: File): Promise<string> {
+  return uploadAvatarBlob(userId, await toSquareBlob(file));
 }
 
 export async function removeAvatar(userId: string): Promise<void> {

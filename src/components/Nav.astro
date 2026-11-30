@@ -4,53 +4,266 @@ import { url } from '../lib/url';
 import { site, navLinks } from '../lib/site';
 
 const path = Astro.url.pathname;
-const isActive = (href: string) => path.startsWith(url(href));
+// Home ('') must match exactly, otherwise it would be "active" on every page.
+const isActive = (href: string) =>
+  href === '' ? path === url() : path.startsWith(url(href));
+
+const accountsConfigured = Boolean(
+  import.meta.env.PUBLIC_SUPABASE_URL && import.meta.env.PUBLIC_SUPABASE_ANON_KEY
+);
 ---
 
 <header class="site-header">
   <div class="container bar">
     <a class="brand" href={url()}>{site.name}</a>
 
-    <button
-      class="menu-toggle"
-      type="button"
-      aria-expanded="false"
-      aria-controls="primary-nav"
-    >
-      <span class="menu-label">Menu</span>
-    </button>
-
-    <nav id="primary-nav" class="nav" aria-label="Primary">
-      <ul>
-        {navLinks.map((link) => (
-          <li>
-            <a
-              href={url(link.href)}
-              aria-current={isActive(link.href) ? 'page' : undefined}
-            >
-              {link.label}
+    <div class="right">
+      <nav id="primary-nav" class="nav" aria-label="Primary">
+        <ul>
+          {navLinks.map((link, i) => (
+            <li style={`--i:${i}`}>
+              <a
+                class="ulink"
+                href={url(link.href)}
+                data-i18n={link.label}
+                aria-current={isActive(link.href) ? 'page' : undefined}
+              >
+                {link.label}
+              </a>
+            </li>
+          ))}
+          <li
+            style={`--i:${navLinks.length}`}
+            data-auth-item
+            data-configured={String(accountsConfigured)}
+            data-href-login={url('login/')}
+            data-href-account={url('account/')}
+            hidden
+          >
+            <a class="auth-link signed-out" href={url('login/')}>
+              <span class="avatar" data-auth-avatar hidden>
+                <img data-auth-img alt="" width="32" height="32" decoding="sync" hidden />
+                <span data-auth-initials aria-hidden="true" hidden></span>
+              </span>
+              <span class="auth-label" data-auth-label data-i18n="Sign in">Sign in</span>
             </a>
           </li>
-        ))}
-        <li
-          data-auth-item
-          data-href-login={url('login/')}
-          data-href-account={url('account/')}
-          hidden
-        >
-          <a href={url('login/')}>Sign in</a>
-        </li>
-      </ul>
-    </nav>
+        </ul>
+      </nav>
+
+      <button
+        class="burger"
+        type="button"
+        aria-expanded="false"
+        aria-controls="drawer"
+        aria-label="Open menu"
+      >
+        <span></span><span></span><span></span>
+      </button>
+    </div>
   </div>
 </header>
+
+<!-- Sidebar (kept outside the header: the header's blur would break position: fixed inside it) -->
+<div class="scrim" data-scrim></div>
+<aside id="drawer" class="drawer" aria-label="Menu" inert>
+  <div class="drawer-top">
+    <span class="drawer-title" data-i18n="Menu">Menu</span>
+    <button class="drawer-close" type="button" data-drawer-close aria-label="Close menu">✕</button>
+  </div>
+
+  <nav aria-label="Sidebar">
+    <ul class="drawer-links">
+      {navLinks.map((link, i) => (
+        <li style={`--i:${i}`}>
+          <a
+            class="ulink"
+            href={url(link.href)}
+            data-i18n={link.label}
+            aria-current={isActive(link.href) ? 'page' : undefined}
+          >
+            {link.label}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+
+  <div class="drawer-bottom">
+    <div
+      class="drawer-account"
+      data-auth-item
+      data-configured={String(accountsConfigured)}
+      data-href-login={url('login/')}
+      data-href-account={url('account/')}
+      hidden
+    >
+      <a class="auth-link signed-out" href={url('login/')}>
+        <span class="avatar" data-auth-avatar hidden>
+          <img data-auth-img alt="" width="32" height="32" decoding="sync" hidden />
+          <span data-auth-initials aria-hidden="true" hidden></span>
+        </span>
+        <span class="auth-label" data-auth-label data-i18n="Sign in">Sign in</span>
+      </a>
+    </div>
+
+    <button class="pref" type="button" data-theme-toggle>
+      <span data-i18n="Theme">Theme</span>
+      <span class="pref-value" data-theme-value></span>
+    </button>
+
+    <button class="pref" type="button" data-lang-toggle>
+      <span data-i18n="Language">Language</span>
+      <span class="pref-value" data-lang-value></span>
+    </button>
+  </div>
+</aside>
+
+<!--
+  Runs immediately, BEFORE the first paint: applies the saved language and paints the
+  Sign in button or the cached profile in both the navbar and the sidebar.
+-->
+<script is:inline>
+  (function () {
+    var KEY = 'dekavela:nav-user';
+    var LKEY = 'dekavela:lang';
+
+    // ----- Language (navbar and sidebar for now) -----
+    var DICT = {
+      id: {
+        'Home': 'Beranda', 'About': 'Tentang', 'Events': 'Acara', 'Gallery': 'Galeri',
+        'Marketplace': 'Marketplace', 'Archive': 'Arsip', 'Sign in': 'Masuk',
+        'Menu': 'Menu', 'Theme': 'Tema', 'Language': 'Bahasa', 'Light': 'Terang', 'Dark': 'Gelap'
+      }
+    };
+    var lang = 'en';
+    try { if (localStorage.getItem(LKEY) === 'id') lang = 'id'; } catch (e) {}
+
+    function t(key) { return lang === 'id' && DICT.id[key] ? DICT.id[key] : key; }
+    function apply() {
+      document.documentElement.lang = lang;
+      var nodes = document.querySelectorAll('[data-i18n]');
+      for (var i = 0; i < nodes.length; i++) nodes[i].textContent = t(nodes[i].getAttribute('data-i18n'));
+    }
+    function setLang(l) {
+      lang = l === 'id' ? 'id' : 'en';
+      try { localStorage.setItem(LKEY, lang); } catch (e) {}
+      apply();
+    }
+    window.__dekavelaI18n = { t: t, apply: apply, set: setLang, get: function () { return lang; } };
+    apply();
+
+    // ----- Account display -----
+    var items = [].slice.call(document.querySelectorAll('[data-auth-item]'));
+    if (!items.length || items[0].dataset.configured !== 'true') return;
+    var painted = null;
+
+    function initialsOf(text) {
+      return (
+        String(text).trim().split(/\s+/).map(function (w) { return w[0]; })
+          .slice(0, 2).join('').toUpperCase() || '?'
+      );
+    }
+
+    function paintOne(item, who) {
+      var link = item.querySelector('a');
+      var avatarEl = item.querySelector('[data-auth-avatar]');
+      var imgEl = item.querySelector('[data-auth-img]');
+      var initialsEl = item.querySelector('[data-auth-initials]');
+      var labelEl = item.querySelector('[data-auth-label]');
+
+      link.href = (who ? item.dataset.hrefAccount : item.dataset.hrefLogin) || '#';
+      link.classList.toggle('signed-in', !!who);
+      link.classList.toggle('signed-out', !who);
+
+      if (!who) {
+        labelEl.setAttribute('data-i18n', 'Sign in');
+        labelEl.textContent = t('Sign in');
+        link.removeAttribute('aria-label');
+        avatarEl.hidden = true;
+        item.hidden = false;
+        return;
+      }
+
+      labelEl.removeAttribute('data-i18n');
+      labelEl.textContent = who.name;
+      link.setAttribute('aria-label', 'Your account: ' + who.name);
+      avatarEl.hidden = false;
+      initialsEl.textContent = initialsOf(who.name);
+
+      if (typeof who.avatar === 'string') {
+        initialsEl.hidden = true;
+        imgEl.hidden = false;
+        if (imgEl.getAttribute('src') !== who.avatar) {
+          imgEl.classList.remove('ready');
+          imgEl.onload = function () { imgEl.classList.add('ready'); };
+          imgEl.onerror = function () {
+            imgEl.hidden = true;
+            initialsEl.hidden = false;
+          };
+          imgEl.src = who.avatar;
+        }
+        if (imgEl.complete && imgEl.naturalWidth > 0) imgEl.classList.add('ready');
+      } else {
+        imgEl.hidden = true;
+        // undefined = still loading: show an empty circle, not initials.
+        initialsEl.hidden = who.avatar === undefined;
+      }
+      item.hidden = false;
+    }
+
+    // who = null (signed out) | { name, avatar }  avatar: "address" = photo, null = none, undefined = not known yet
+    function paint(who) {
+      var sig = JSON.stringify(who);
+      if (sig === painted) return;
+      painted = sig;
+      items.forEach(function (item) { paintOne(item, who); });
+    }
+
+    function readSession() {
+      try {
+        for (var i = 0; i < localStorage.length; i++) {
+          var k = localStorage.key(i);
+          if (k && k.indexOf('sb-') === 0 && k.slice(-11) === '-auth-token') {
+            var s = JSON.parse(localStorage.getItem(k));
+            return s && s.user ? s.user : null;
+          }
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    function readCache() {
+      try {
+        var c = JSON.parse(localStorage.getItem(KEY) || 'null');
+        return c && typeof c.id === 'string' ? c : null;
+      } catch (e) { return null; }
+    }
+
+    var user = readSession();
+    if (!user) {
+      paint(null);
+    } else {
+      var cached = readCache();
+      if (cached && cached.id === user.id) {
+        paint({ name: cached.name, avatar: cached.data || cached.avatar });
+      } else {
+        var meta = user.user_metadata && user.user_metadata.display_name;
+        var name = (typeof meta === 'string' && meta) || String(user.email || '').split('@')[0] || 'Account';
+        paint({ name: name, avatar: undefined });
+      }
+    }
+
+    window.__dekavelaNav = { paint: paint, KEY: KEY };
+  })();
+</script>
 
 <style>
   .site-header {
     position: sticky;
     top: 0;
     z-index: 50;
-    background: rgba(250, 250, 248, 0.9);
+    background: var(--header-bg);
     backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--color-line);
   }
@@ -63,10 +276,16 @@ const isActive = (href: string) => path.startsWith(url(href));
   .brand {
     font-family: var(--font-display);
     font-size: 1.75rem;
-    letter-spacing: 0.02em;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+  }
+  .right {
+    display: flex;
+    align-items: center;
   }
   .nav ul {
     display: flex;
+    align-items: center;
     gap: var(--space-4);
     margin: 0;
     padding: 0;
@@ -76,91 +295,397 @@ const isActive = (href: string) => path.startsWith(url(href));
     font-size: 0.8rem;
     letter-spacing: 0.14em;
     text-transform: uppercase;
+  }
+
+  /* ----- Link: bold when selected, underline grows from the centre on hover ----- */
+  .ulink {
+    position: relative;
+    display: inline-block;
     padding-block: 0.4rem;
-    border-bottom: 1px solid transparent;
+    transition: transform var(--duration) var(--ease);
+  }
+  .ulink::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;                       /* underline thickness */
+    background: currentColor;
+    transform: scaleX(0);
+    transform-origin: center;          /* grows outward from the middle */
+    transition: transform 320ms var(--ease);
+  }
+  .ulink:hover::after,
+  .ulink[aria-current='page']::after {
+    transform: scaleX(1);
+  }
+  .ulink[aria-current='page'] {
+    font-weight: 600;                  /* selected page */
+  }
+  @media (hover: hover) {
+    .nav .ulink:hover {
+      transform: translateY(-2px);     /* small lift on hover */
+    }
+  }
+
+  /* ----- Sign in / Account (navbar and sidebar) ----- */
+  a.auth-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.8rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    transition: background var(--duration) var(--ease), color var(--duration) var(--ease),
+      opacity var(--duration) var(--ease);
+  }
+  a.auth-link.signed-out {
+    padding: 0.7rem 1.3rem;
+    border: 1px solid var(--color-text);
+    background: var(--color-text);
+    color: var(--color-bg);
+  }
+  a.auth-link.signed-out:hover {
+    background: transparent;
+    color: var(--color-text);
+  }
+  a.auth-link.signed-in {
+    padding-block: 0.2rem;
+  }
+  a.auth-link.signed-in:hover {
+    opacity: 0.7;
+  }
+  .avatar {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border: 1px solid var(--color-text);
+    border-radius: 50%;
+    overflow: hidden;
+    background: var(--color-surface);
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    letter-spacing: 0;
+  }
+  .avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;            /* invisible until fully loaded, so there is never a half-loaded flash */
+  }
+  .avatar img.ready {
+    opacity: 1;
+  }
+  .auth-label {
+    max-width: 12rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .signed-in .auth-label {
+    font-size: 0.95rem;
+    letter-spacing: 0.01em;
+    text-transform: none;
+  }
+
+  /* ----- Hamburger ----- */
+  .burger {
+    display: inline-grid;
+    place-content: center;
+    gap: 5px;
+    width: 44px;
+    height: 44px;
+    margin-left: var(--space-2);
+    border: 1px solid var(--color-text);
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    transition: background var(--duration) var(--ease), color var(--duration) var(--ease);
+  }
+  .burger span {
+    display: block;
+    width: 18px;
+    height: 2px;
+    background: currentColor;
+    transition: width var(--duration) var(--ease);
+  }
+  @media (hover: hover) {
+    .burger:hover {
+      background: var(--color-text);
+      color: var(--color-bg);
+    }
+    .burger:hover span:nth-child(2) {
+      width: 11px;
+    }
+  }
+
+  /* ----- Sidebar ----- */
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgba(0, 0, 0, 0.5);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 300ms var(--ease), visibility 0s linear 300ms;
+  }
+  .scrim.open {
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+  .drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 61;
+    width: min(86vw, 22rem);          /* sidebar width */
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-3);
+    overflow-y: auto;
+    background: var(--color-bg);
+    border-left: 1px solid var(--color-line);
+    transform: translateX(100%);
+    visibility: hidden;
+    transition: transform 420ms var(--ease), visibility 0s linear 420ms;
+  }
+  .drawer.open {
+    transform: none;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+  .drawer-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--color-line);
+  }
+  .drawer-title {
+    font-size: 0.75rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  .drawer-close {
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--color-line);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
     transition: border-color var(--duration) var(--ease);
   }
-  .nav a:hover,
-  .nav a[aria-current='page'] {
-    border-bottom-color: var(--color-text);
+  .drawer-close:hover {
+    border-color: var(--color-text);
   }
-  .menu-toggle {
-    display: none;
-    background: none;
-    border: 1px solid var(--color-text);
-    padding: 0.45rem 0.9rem;
+  .drawer-links {
+    list-style: none;
+    margin: var(--space-3) 0 0;
+    padding: 0;
+    display: grid;
+    gap: 0.2rem;
+  }
+  .drawer-links a {
+    font-family: var(--font-display);
+    font-size: 1.9rem;
+    letter-spacing: -0.01em;
+  }
+  .drawer-bottom {
+    margin-top: auto;                 /* pushes account, theme and language to the bottom */
+    padding-top: var(--space-4);
+    display: grid;
+    gap: var(--space-1);
+  }
+  .drawer-account {
+    margin-bottom: var(--space-1);
+  }
+  .drawer-account a.auth-link {
+    display: flex;
+    width: 100%;
+  }
+  .drawer-account a.auth-link.signed-out {
+    justify-content: center;
+    padding-block: 0.9rem;
+  }
+  .pref {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 48px;
+    padding: 0 1rem;
+    border: 1px solid var(--color-line);
+    background: transparent;
+    color: inherit;
     font: inherit;
-    font-size: 0.75rem;
+    font-size: 0.8rem;
     letter-spacing: 0.14em;
     text-transform: uppercase;
     cursor: pointer;
-    color: inherit;
+    transition: border-color var(--duration) var(--ease);
+  }
+  .pref:hover {
+    border-color: var(--color-text);
+  }
+  .pref-value {
+    font-size: 0.95rem;
+    letter-spacing: 0.02em;
+    text-transform: none;
   }
 
   @media (max-width: 760px) {
-    .menu-toggle {
-      display: inline-block;
-    }
     .nav {
-      position: absolute;
-      top: var(--header-h);
-      left: 0;
-      right: 0;
-      background: var(--color-bg);
-      border-bottom: 1px solid var(--color-line);
-      display: none;
+      display: none;                  /* on phones everything lives in the sidebar */
     }
-    .nav.open {
-      display: block;
-    }
-    .nav ul {
-      flex-direction: column;
-      gap: 0;
-      padding: var(--space-2) var(--gutter) var(--space-3);
-    }
-    .nav a {
-      display: block;
-      padding-block: 0.9rem;
-      font-size: 0.9rem;
+    .burger {
+      margin-left: 0;
     }
   }
 </style>
 
-<script>
-  // Mobile menu
-  const toggle = document.querySelector<HTMLButtonElement>('.menu-toggle');
-  const nav = document.getElementById('primary-nav');
-
-  toggle?.addEventListener('click', () => {
-    const open = nav?.classList.toggle('open') ?? false;
-    toggle.setAttribute('aria-expanded', String(open));
-  });
-
-  // Escape closes the menu and returns focus to its button.
-  document.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape' && nav?.classList.contains('open')) {
-      nav.classList.remove('open');
-      toggle?.setAttribute('aria-expanded', 'false');
-      toggle?.focus();
-    }
-  });
-
-  // "Sign in" / "Account" link
-  const item = document.querySelector<HTMLElement>('[data-auth-item]');
-  const link = item?.querySelector<HTMLAnchorElement>('a');
-
-  function paint(signedIn: boolean) {
-    if (!item || !link) return;
-    link.href = (signedIn ? item.dataset.hrefAccount : item.dataset.hrefLogin) ?? '#';
-    link.textContent = signedIn ? 'Account' : 'Sign in';
-    item.hidden = false;
+<!-- Global because these touch <html> and need shared animation names. -->
+<style is:global>
+  html.drawer-open {
+    overflow: hidden;
   }
+
+  /* Nav intro: plays once per tab session (see the head script in BaseLayout). */
+  html.nav-intro .site-header {
+    animation: nav-drop 650ms var(--ease) both;
+  }
+  html.nav-intro .nav li {
+    animation: nav-item 600ms var(--ease) both;
+    animation-delay: calc(280ms + var(--i, 0) * 70ms);
+  }
+  html.nav-intro .burger {
+    animation: nav-item 600ms var(--ease) both;
+    animation-delay: 700ms;
+  }
+  @keyframes nav-drop {
+    from { transform: translateY(-100%); opacity: 0; }
+    to   { transform: none; opacity: 1; }
+  }
+  @keyframes nav-item {
+    from { transform: translateY(-12px); opacity: 0; }
+    to   { transform: none; opacity: 1; }
+  }
+
+  /* Sidebar links slide in one after another each time it opens. */
+  .drawer.open .drawer-links li {
+    animation: drawer-item 500ms var(--ease) both;
+    animation-delay: calc(120ms + var(--i, 0) * 55ms);
+  }
+  @keyframes drawer-item {
+    from { transform: translateX(24px); opacity: 0; }
+    to   { transform: none; opacity: 1; }
+  }
+</style>
+
+<script>
+  // ----- Sidebar -----
+  const drawer = document.getElementById('drawer');
+  const scrim = document.querySelector<HTMLElement>('[data-scrim]');
+  const burger = document.querySelector<HTMLButtonElement>('.burger');
+  const closeBtn = drawer?.querySelector<HTMLButtonElement>('[data-drawer-close]');
+
+  function setDrawer(open: boolean) {
+    if (!drawer || !burger) return;
+    drawer.classList.toggle('open', open);
+    scrim?.classList.toggle('open', open);
+    drawer.toggleAttribute('inert', !open);
+    burger.setAttribute('aria-expanded', String(open));
+    document.documentElement.classList.toggle('drawer-open', open);
+    (open ? closeBtn : burger)?.focus();
+  }
+
+  burger?.addEventListener('click', () => setDrawer(true));
+  closeBtn?.addEventListener('click', () => setDrawer(false));
+  scrim?.addEventListener('click', () => setDrawer(false));
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && drawer?.classList.contains('open')) setDrawer(false);
+  });
+
+  // ----- Theme and language buttons -----
+  type I18n = { t: (k: string) => string; apply: () => void; set: (l: string) => void; get: () => string };
+  const i18n = (window as unknown as { __dekavelaI18n?: I18n }).__dekavelaI18n;
+  const root = document.documentElement;
+  const themeVal = document.querySelector<HTMLElement>('[data-theme-value]');
+  const langVal = document.querySelector<HTMLElement>('[data-lang-value]');
+
+  function renderPrefs() {
+    const dark = root.dataset.theme === 'dark';
+    if (themeVal) themeVal.textContent = i18n ? i18n.t(dark ? 'Dark' : 'Light') : dark ? 'Dark' : 'Light';
+    if (langVal) langVal.textContent = i18n?.get() === 'id' ? 'Bahasa Indonesia' : 'English';
+  }
+  renderPrefs();
+
+  document.querySelector('[data-theme-toggle]')?.addEventListener('click', () => {
+    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    root.dataset.theme = next;
+    try {
+      localStorage.setItem('dekavela:theme', next);
+    } catch {
+      /* storage blocked: the choice lasts until the page closes */
+    }
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', next === 'dark' ? '#0f0f0e' : '#fafaf8');
+    renderPrefs();
+  });
+
+  document.querySelector('[data-lang-toggle]')?.addEventListener('click', () => {
+    if (!i18n) return;
+    i18n.set(i18n.get() === 'id' ? 'en' : 'id');
+    renderPrefs();
+  });
+
+  // ----- Keeping the signed-in profile up to date -----
+  // The first paint was already done by the inline script above. This only verifies and refreshes it.
+  type Who = { name: string; avatar: string | null | undefined } | null;
+  type Cache = { id: string; name: string; avatar: string | null; data: string | null };
+  type SessionLike = {
+    user: { id: string; email?: string; user_metadata?: Record<string, unknown> };
+  } | null;
+
+  const bridge = (window as unknown as {
+    __dekavelaNav?: { paint: (who: Who) => void; KEY: string };
+  }).__dekavelaNav;
 
   const accountsConfigured = Boolean(
     import.meta.env.PUBLIC_SUPABASE_URL && import.meta.env.PUBLIC_SUPABASE_ANON_KEY
   );
 
-  // A signed-in browser keeps its session in localStorage under a key like "sb-<project>-auth-token".
+  const readCache = (key: string): Cache | null => {
+    try {
+      const c = JSON.parse(localStorage.getItem(key) || 'null');
+      return c && typeof c.id === 'string' ? (c as Cache) : null;
+    } catch {
+      return null;
+    }
+  };
+  const saveCache = (key: string, c: Cache) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(c));
+    } catch {
+      /* storage blocked: the navbar just paints a little later */
+    }
+  };
+  const clearCache = (key: string) => {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  // A signed-in browser keeps its session in localStorage under "sb-<project>-auth-token".
   function hasStoredSession() {
     try {
       return Object.keys(localStorage).some((k) => k.startsWith('sb-') && k.endsWith('-auth-token'));
@@ -169,16 +694,102 @@ const isActive = (href: string) => path.startsWith(url(href));
     }
   }
 
-  if (item && accountsConfigured) {
+  /** Downloads the photo once and keeps it as a small data image, so later page loads need no network. */
+  async function toDataUrl(address: string): Promise<string | null> {
+    try {
+      const res = await fetch(address);
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      if (!blob.type.startsWith('image/') || blob.size > 300_000) return null;
+      return await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  if (bridge && accountsConfigured) {
+    const KEY = bridge.KEY;
+
     if (!hasStoredSession()) {
-      paint(false); // most visitors: the Supabase library is never downloaded
+      clearCache(KEY); // signed out: forget the old profile (the Supabase library is never downloaded)
     } else {
-      Promise.all([import('../lib/auth'), import('../lib/supabase/client')])
-        .then(async ([auth, client]) => {
-          paint(!!(await auth.getSession()));
-          client.supabase?.auth.onAuthStateChange((_event, s) => paint(!!s));
+      Promise.all([import('../lib/auth'), import('../lib/supabase/client'), import('../lib/profile')])
+        .then(async ([auth, client, profiles]) => {
+          let currentId: string | null = null;
+          let shown: { name: string; url: string | null } | null = null;
+
+          async function refresh(session: SessionLike) {
+            if (!session) {
+              currentId = null;
+              shown = null;
+              clearCache(KEY);
+              bridge!.paint(null);
+              return;
+            }
+
+            const id = session.user.id;
+            const meta = session.user.user_metadata?.display_name;
+            const fallback =
+              (typeof meta === 'string' && meta) ||
+              (session.user.email ?? '').split('@')[0] ||
+              'Account';
+
+            const cached = readCache(KEY);
+            const cacheOk = !!cached && cached.id === id;
+
+            // Only when the person changes (or on the first run) do we touch the display.
+            // Coming back to the tab fires "signed in" again for the same person: nothing is repainted.
+            if (currentId !== id) {
+              currentId = id;
+              if (cacheOk) {
+                shown = { name: cached!.name, url: cached!.avatar }; // the inline script already painted this
+              } else {
+                shown = null;
+                bridge!.paint({ name: fallback, avatar: undefined });
+              }
+            }
+
+            try {
+              const p = await profiles.getMyProfile(id);
+              if (!p || currentId !== id) return;
+
+              const name = p.display_name || fallback;
+              const photo = p.avatar_url;
+              const data = cacheOk && cached!.avatar === photo ? cached!.data : null;
+
+              // Repaint only if something really changed.
+              if (!shown || shown.name !== name || shown.url !== photo) {
+                bridge!.paint({ name, avatar: data || photo });
+                shown = { name, url: photo };
+              }
+
+              saveCache(KEY, { id, name, avatar: photo, data });
+              if (photo && !data) {
+                toDataUrl(photo).then((d) => {
+                  if (d && currentId === id) saveCache(KEY, { id, name, avatar: photo, data: d });
+                });
+              }
+            } catch {
+              /* keep what is already shown */
+            }
+          }
+
+          await refresh(await auth.getSession());
+
+          client.supabase?.auth.onAuthStateChange((event, s) => {
+            if (event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') return;
+            // Deferred: calling Supabase inside this callback can deadlock.
+            setTimeout(() => refresh(s as SessionLike), 0);
+          });
         })
-        .catch(() => paint(false));
+        .catch(() => {
+          /* the inline script's paint stays as it is */
+        });
     }
   }
 </script>

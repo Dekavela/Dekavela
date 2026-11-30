@@ -22,3 +22,6 @@ export const orderMessage = (name: string, link: string) =>
   `Hello Dekavela, I'm interested in "${name}". ${link}`;
 // Indonesian alternative:
 // `Halo Dekavela, saya tertarik dengan "${name}". ${link}`
+
+// Moving gradient behind the home page hero. true = on, false = off.
+export const HERO_GRADIENT = false;

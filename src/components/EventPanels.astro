@@ -1,0 +1,327 @@
+---
+// src/components/EventPanels.astro
+// Accordion of event panels: narrow vertical strips, the active one expands.
+import { url } from '../lib/url';
+import { formatDateRange } from '../lib/format';
+import type { DkvEvent } from '../lib/data/events';
+
+interface Props {
+  events: DkvEvent[];
+}
+const { events } = Astro.props;
+
+const labels = { upcoming: 'Upcoming', ongoing: 'Ongoing', completed: 'Completed' } as const;
+---
+
+<div class="panels" data-panels>
+  {events.map((e, i) => (
+    <a
+      class="panel"
+      href={url(`events/${e.slug}/`)}
+      data-active={i === 0 ? 'true' : 'false'}
+      aria-label={`${e.title}, ${labels[e.status]}`}
+    >
+      {e.cover && (
+        <img class="bg" src={url(e.cover)} alt="" loading="lazy" decoding="async" />
+      )}
+      <span class="shade" aria-hidden="true"></span>
+
+      <span class="badge">{labels[e.status]}</span>
+
+      <span class="title-v" aria-hidden="true">{e.title}</span>
+      <span class="title-h" aria-hidden="true">{e.title}</span>
+
+      <span class="details">
+        <span class="date">{formatDateRange(e.start, e.end)}</span>
+        <span class="desc">{e.summary}</span>
+        <span class="cta">View event →</span>
+      </span>
+    </a>
+  ))}
+</div>
+
+<style>
+  .panels {
+    --panel-h: 30rem;        /* height of the whole row */
+    --panel-w: 7.5rem;       /* width of a collapsed strip */
+    display: flex;
+    gap: 0.75rem;
+    height: var(--panel-h);
+  }
+
+  .panel {
+    position: relative;
+    flex: 0 0 var(--panel-w);
+    min-width: 0;
+    overflow: hidden;
+    isolation: isolate;
+    color: #fff;
+    background: linear-gradient(160deg, #2a2a28, #121211);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    transition: flex 700ms var(--ease), border-color var(--duration) var(--ease);
+  }
+  .panel[data-active='true'] {
+    flex: 1 1 0;                 /* the active panel takes all the free space */
+    border-color: rgba(255, 255, 255, 0.4);
+  }
+
+  .bg {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.55;
+    transform: scale(1.08);
+    transition: transform 900ms var(--ease), opacity 700ms var(--ease);
+  }
+  .panel[data-active='true'] .bg {
+    transform: scale(1);
+    opacity: 0.8;
+  }
+  .shade {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0.15) 55%, rgba(0, 0, 0, 0.35));
+  }
+
+  .badge {
+    position: absolute;
+    top: 1rem;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 0.25rem 0.55rem;
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    font-size: 0.6rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    writing-mode: horizontal-tb;
+    white-space: nowrap;
+    background: rgba(0, 0, 0, 0.35);
+    backdrop-filter: blur(4px);
+    transition: left 700ms var(--ease), transform 700ms var(--ease);
+  }
+  .panel[data-active='true'] .badge {
+    left: 1.25rem;
+    transform: none;
+  }
+
+  /* Letters stacked top to bottom: L / O / R / E / M */
+    /* Collapsed: letters stacked top to bottom (L / O / R / E / M) */
+  .title-v {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    max-height: 62%;
+    overflow: hidden;
+    transform: translate(-50%, -50%);
+    writing-mode: vertical-rl;
+    text-orientation: upright;
+    font-family: var(--font-display);
+    font-size: 1.35rem;
+    font-weight: 500;
+    line-height: 1.15;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    transition: opacity 300ms var(--ease) 150ms, transform 500ms var(--ease) 150ms;
+  }
+  .panel[data-active='true'] .title-v {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% - 24px));   /* slides up as it fades */
+    transition-delay: 0s;
+  }
+
+  /* Expanded: the whole title, horizontal, wrapping onto as many lines as it needs */
+  .title-h {
+    position: absolute;
+    top: 4rem;
+    left: 1.25rem;
+    width: min(30rem, calc(100vw - 4rem));   /* fixed width, so the text does not re-wrap while the panel grows */
+    font-family: var(--font-display);
+    font-size: clamp(1.8rem, 3vw, 2.6rem);   /* title size when expanded */
+    font-weight: 500;
+    line-height: 1.08;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);            /* hidden: wiped away from the bottom */
+    transform: translateY(18px);
+    pointer-events: none;
+    transition: opacity 200ms var(--ease), clip-path 300ms var(--ease), transform 300ms var(--ease);
+  }
+  .panel[data-active='true'] .title-h {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);               /* revealed top to bottom */
+    transform: none;
+    transition: opacity 500ms var(--ease) 300ms, clip-path 700ms var(--ease) 300ms, transform 700ms var(--ease) 300ms;
+  }
+
+  /* Date, description and link: fixed width so the text never re-wraps while the panel grows */
+  .details {
+    position: absolute;
+    left: 1.25rem;
+    bottom: 1.25rem;
+    width: min(24rem, 80vw);
+    display: grid;
+    gap: 0.5rem;
+    opacity: 0;
+    transform: translateY(14px);
+    pointer-events: none;
+    transition: opacity 250ms var(--ease), transform 250ms var(--ease);
+  }
+  .panel[data-active='true'] .details {
+    opacity: 1;
+    transform: none;
+    transition: opacity 500ms var(--ease) 280ms, transform 500ms var(--ease) 280ms;
+  }
+  .date {
+    font-size: 0.75rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    opacity: 0.85;
+  }
+  .desc {
+    font-size: 0.95rem;
+    line-height: 1.5;
+    color: rgba(255, 255, 255, 0.82);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .cta {
+    margin-top: 0.25rem;
+    width: fit-content;
+    font-size: 0.78rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    border-bottom: 1px solid #fff;
+  }
+
+  /* Phones: panels stack, and the active one grows downward instead of sideways */
+  @media (max-width: 760px) {
+    .panels {
+      --panel-h: 34rem;
+      --panel-w: 4.25rem;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .badge,
+    .panel[data-active='true'] .badge {
+      top: 50%;
+      left: auto;
+      right: 1rem;
+      transform: translateY(-50%);
+    }
+    .panel[data-active='true'] .badge {
+      top: 1rem;
+      transform: none;
+    }
+      /* No animation before the script has picked the starting state, so nothing visibly jumps on load */
+  .panels:not([data-ready]) .panel,
+  .panels:not([data-ready]) .panel * {
+    transition: none !important;
+  }
+    .title,
+    .panel[data-active='true'] .title {
+      writing-mode: horizontal-tb;
+      text-orientation: mixed;
+      max-height: none;
+      max-width: calc(100% - 8rem);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 1.15rem;
+    }
+        .title-v {
+      display: none;                       /* phones use the horizontal title only */
+    }
+    .title-h,
+    .panel[data-active='true'] .title-h {
+      clip-path: none;
+      opacity: 1;
+      transition: top 600ms var(--ease), transform 600ms var(--ease),
+        font-size 600ms var(--ease), width 600ms var(--ease);
+    }
+    .title-h {
+      top: 50%;
+      left: 1rem;
+      width: calc(100% - 8rem);
+      transform: translateY(-50%);
+      font-size: 1.15rem;
+      white-space: nowrap;                 /* collapsed: one line */
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .panel[data-active='true'] .title-h {
+      top: 3.4rem;
+      width: calc(100% - 2rem);
+      transform: none;
+      font-size: 1.6rem;
+      white-space: normal;                 /* expanded: the full title */
+      overflow: visible;
+    }
+    .details {
+      left: 1rem;
+      bottom: 1rem;
+      width: calc(100% - 2rem);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .panel, .bg, .badge, .title-v, .title-h, .details {
+      transition: none !important;
+    }
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-panels]').forEach((group) => {
+    const panels = Array.from(group.querySelectorAll<HTMLAnchorElement>('.panel'));
+    const touchOnly = window.matchMedia('(hover: none)').matches; // phones and tablets
+
+    const activate = (target: HTMLElement | null) => {
+      panels.forEach((p) => p.setAttribute('data-active', String(p === target)));
+    };
+
+    // Phones start with every panel closed, so the very first tap only opens one.
+    // Mouse users keep the first panel open.
+    if (touchOnly) activate(null);
+    requestAnimationFrame(() => group.setAttribute('data-ready', ''));
+
+    panels.forEach((panel) => {
+      // Was this panel already open at the moment the finger or mouse went down?
+      // Checked before the browser moves focus, which can otherwise open it early.
+      let wasOpen = false;
+      panel.addEventListener('pointerdown', () => {
+        wasOpen = panel.getAttribute('data-active') === 'true';
+      });
+
+      // Mouse: hover opens. The last one stays open when the mouse leaves.
+      panel.addEventListener('pointerenter', (ev) => {
+        if (ev.pointerType === 'mouse') activate(panel);
+      });
+
+      // Keyboard: tabbing to a panel opens it. Taps do not count as keyboard focus.
+      panel.addEventListener('focus', () => {
+        if (panel.matches(':focus-visible')) activate(panel);
+      });
+
+      panel.addEventListener('click', (ev) => {
+        const keyboardClick = ev.detail === 0; // Enter key on a focused link
+        const open = keyboardClick
+          ? panel.getAttribute('data-active') === 'true'
+          : wasOpen || panel.getAttribute('data-active') === 'true' && !touchOnly;
+
+        if (!open) {
+          ev.preventDefault(); // first tap: open only
+          activate(panel);
+        }
+        wasOpen = false;
+        // open panel: the link is followed normally
+      });
+    });
+  });
+</script>

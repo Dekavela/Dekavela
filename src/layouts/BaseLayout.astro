@@ -1,9 +1,7 @@
 ---
 // src/layouts/BaseLayout.astro
-import '@fontsource-variable/inter';
-import '@fontsource/cormorant-garamond/400.css';
-import '@fontsource/cormorant-garamond/500.css';
-import '@fontsource/cormorant-garamond/400-italic.css';
+import '@fontsource-variable/rubik';
+import '@fontsource-variable/rubik/wght-italic.css';
 import '../styles/global.css';
 
 import Nav from '../components/Nav.astro';
@@ -53,6 +51,23 @@ const csp = [
     <meta charset="utf-8" />
     {import.meta.env.PROD && <meta http-equiv="Content-Security-Policy" content={csp} />}
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <script is:inline>
+      // Runs before the first paint: sets the theme (no white flash) and decides whether to play the nav intro.
+      (function () {
+        var d = document.documentElement;
+        d.classList.add('js');
+        try {
+          var th = localStorage.getItem('dekavela:theme');
+          // First visit follows the visitor's system. To always start light, replace the matchMedia part with 'light'.
+          if (th !== 'light' && th !== 'dark') th = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          d.dataset.theme = th;
+          if (!sessionStorage.getItem('dekavela:nav-seen')) {
+            d.classList.add('nav-intro');
+            sessionStorage.setItem('dekavela:nav-seen', '1');
+          }
+        } catch (e) {}
+      })();
+    </script>
     <meta name="theme-color" content="#fafaf8" />
     <title>{title}</title>
     {noindex && <meta name="robots" content="noindex" />}
@@ -80,5 +95,54 @@ const csp = [
       <slot />
     </main>
     <Footer />
+        <script is:inline>
+      // Scroll reveal: fades and lifts blocks in as they enter the screen.
+      (function () {
+        if (!('IntersectionObserver' in window)) return;
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+        // What gets revealed. Add or remove selectors to taste.
+        var SELECTOR = [
+          'main .page-header',
+          'main .heading',
+          'main .split .side',
+          'main .card-grid > *',
+          'main .post-grid > *',
+          'main .explore li',
+          'main .timeline li',
+          'main .division-list > *',
+          'main .board > *',
+          'main .facts > *',
+          'main .contact',
+          'main .related h2',
+          'main .schedule',
+          'main .prose > *'
+        ].join(',');
+
+        var els = document.querySelectorAll(SELECTOR);
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (!entry.isIntersecting) return;
+            var el = entry.target;
+            io.unobserve(el);
+            el.classList.add('in');
+            // Clean up afterwards so the element behaves normally again.
+            el.addEventListener('transitionend', function done(e) {
+              if (e.target !== el || e.propertyName !== 'opacity') return;
+              el.removeEventListener('transitionend', done);
+              el.classList.remove('reveal', 'in');
+              el.style.removeProperty('--reveal-delay');
+            });
+          });
+        }, { threshold: 0, rootMargin: '0px 0px -8% 0px' });
+
+        els.forEach(function (el) {
+          var index = Array.prototype.indexOf.call(el.parentNode.children, el);
+          el.style.setProperty('--reveal-delay', (index % 4) * 70 + 'ms'); // stagger inside grids
+          el.classList.add('reveal');
+          io.observe(el);
+        });
+      })();
+    </script>
   </body>
 </html>

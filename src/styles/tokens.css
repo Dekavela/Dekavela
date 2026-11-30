@@ -9,13 +9,23 @@
   --color-line: #e6e4df;
   --color-accent: #111111;
 
-  /* Type */
-  --font-display: 'Cormorant Garamond', 'Times New Roman', serif;
-  --font-sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    color-scheme: light;
+  --header-bg: rgba(250, 250, 248, 0.9);
 
-  /* Layout */
-  --container: 1280px;
-  --gutter: clamp(1.25rem, 4vw, 3rem);
+  /* Type: change the font for the whole site here */
+  --font-display: 'Rubik Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: 'Rubik Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* Layout ------------------------------------------------------------
+     SIDE MARGINS: edit these two lines.
+     --container = the maximum width of the content.
+                   Bigger number = smaller margins on wide screens.
+                   (Was 1280px. Try 1440px / 1600px / 1760px.)
+     --gutter    = the minimum space on each side (matters on phones/laptops).
+                   (Was clamp(1.25rem, 4vw, 3rem).)
+     For edge-to-edge content, set --container to 100vw. */
+  --container: 1600px;
+  --gutter: clamp(1rem, 3vw, 2rem);
   --header-h: 72px;
 
   /* Spacing scale */
@@ -26,9 +36,36 @@
   --space-5: 4rem;
   --space-6: 7rem;
 
+    /* Hero gradient (light theme) ----------------------------------------
+     Change these four colors to change the whole look.
+     --blob-opacity: strength of the colors (0 = invisible, 1 = full).
+     --blob-blur:    softness. Higher = more blurred. */
+  --blob-1: #062ef9; --blob-2: #f9d106;
+  --blob-opacity: 0.45;
+  --blob-blur: 40px;
+
   /* Motion */
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --duration: 250ms;
+}
+
+/* Dark theme gradient. Used later, when a theme toggle sets data-theme="dark" on <html>. */
+/* Dark theme. The theme button in the sidebar sets data-theme="dark" on <html>. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg: #0f0f0e;
+  --color-surface: #181817;
+  --color-text: #f3f2ee;
+  --color-muted: #9c9b94;
+  --color-line: #2c2b28;
+  --color-accent: #f3f2ee;
+  --header-bg: rgba(15, 15, 14, 0.85);
+
+  --blob-1: #7a2e55;
+  --blob-2: #2f3f9e;
+  --blob-3: #8a4f1e;
+  --blob-4: #1d6b55;
+  --blob-opacity: 0.5;
 }
 
 /* Tighter vertical rhythm on phones */
@@ -39,3 +76,4 @@
     --space-6: 4.5rem;
   }
 }
+

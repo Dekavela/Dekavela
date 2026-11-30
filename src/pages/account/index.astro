@@ -3,6 +3,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHeader from '../../components/PageHeader.astro';
 import { url } from '../../lib/url';
+import AvatarCropper from '../../components/AvatarCropper.astro';
 ---
 
 <BaseLayout title="Account — Dekavela" noindex>
@@ -57,6 +58,7 @@ import { url } from '../../lib/url';
       </div>
     </div>
   </section>
+  <AvatarCropper />
 </BaseLayout>
 
 <style>
@@ -115,8 +117,9 @@ import { url } from '../../lib/url';
 <script>
   import { authAvailable, getSession, signOut, showMessage } from '../../lib/auth';
   import {
-    getMyProfile, updateDisplayName, uploadAvatar, removeAvatar, type Profile,
+    getMyProfile, updateDisplayName, uploadAvatarBlob, removeAvatar, type Profile,
   } from '../../lib/profile';
+  import { cropAvatar } from '../../lib/avatar-cropper';
   import { url } from '../../lib/url';
 
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -220,18 +223,24 @@ import { url } from '../../lib/url';
 
     avatarBtn.addEventListener('click', () => fileInput.click());
 
-    fileInput.addEventListener('change', async () => {
+        fileInput.addEventListener('change', async () => {
       const file = fileInput.files?.[0];
       fileInput.value = ''; // lets the same file be chosen again later
       if (!file) return;
 
       avatarBtn.disabled = true;
-      showMessage(avatarMsg, 'Uploading…');
+      showMessage(avatarMsg, 'Opening editor…');
       try {
-        const newUrl = await uploadAvatar(userId, file);
-        profile = { ...profile, avatar_url: newUrl };
-        render();
-        showMessage(avatarMsg, 'Photo updated.', 'ok');
+        const blob = await cropAvatar(file); // opens the editor; null = cancelled
+        if (!blob) {
+          showMessage(avatarMsg, '');
+        } else {
+          showMessage(avatarMsg, 'Uploading…');
+          const newUrl = await uploadAvatarBlob(userId, blob);
+          profile = { ...profile, avatar_url: newUrl };
+          render();
+          showMessage(avatarMsg, 'Photo updated.', 'ok');
+        }
       } catch (err) {
         showMessage(avatarMsg, avatarError(err), 'error');
       }

@@ -1,0 +1,63 @@
+---
+// src/components/GradientBackground.astro
+// Decorative moving gradient. Colors come from tokens.css, so a theme change recolors it.
+// Place it as the first child of a `position: relative` parent.
+---
+
+<div class="gradient-bg" aria-hidden="true">
+  <span class="blob b1"></span>
+  <span class="blob b2"></span>
+  <span class="blob b3"></span>
+  <span class="blob b4"></span>
+</div>
+
+<style>
+  .gradient-bg {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    /* Fades the bottom edge into the page so there is no hard line. */
+    -webkit-mask-image: linear-gradient(to bottom, #000 65%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 65%, transparent 100%);
+    animation: bg-in 1600ms ease both;
+  }
+
+  .blob {
+    position: absolute;
+    width: var(--size);
+    height: var(--size);
+    border-radius: 50%;
+    background: radial-gradient(circle at center, var(--c) 0%, transparent 70%);
+    opacity: var(--blob-opacity);
+    filter: blur(var(--blob-blur));
+    will-change: transform;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+    animation-direction: alternate;
+  }
+
+  /* Position, size, colour and speed of each blob. Edit freely. */
+  .b1 { --size: clamp(420px, 55vw, 900px); --c: var(--blob-1); top: -25%; left: -10%;  animation-name: drift-a; animation-duration: 24s; }
+  .b2 { --size: clamp(380px, 48vw, 800px); --c: var(--blob-2); top: -10%; right: -12%; animation-name: drift-b; animation-duration: 30s; }
+  .b3 { --size: clamp(360px, 45vw, 760px); --c: var(--blob-3); bottom: -30%; left: 20%;  animation-name: drift-c; animation-duration: 27s; }
+  .b4 { --size: clamp(300px, 36vw, 620px); --c: var(--blob-4); top: 25%;  left: 45%;    animation-name: drift-b; animation-duration: 34s; animation-delay: -12s; }
+
+  @keyframes drift-a {
+    from { transform: translate3d(0, 0, 0) scale(1); }
+    to   { transform: translate3d(14vw, 10vh, 0) scale(1.2); }
+  }
+  @keyframes drift-b {
+    from { transform: translate3d(0, 0, 0) scale(1.1); }
+    to   { transform: translate3d(-12vw, 14vh, 0) scale(0.9); }
+  }
+  @keyframes drift-c {
+    from { transform: translate3d(-8vw, 0, 0) scale(0.95); }
+    to   { transform: translate3d(10vw, -12vh, 0) scale(1.15); }
+  }
+    @keyframes bg-in {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+</style>
