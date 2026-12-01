@@ -50,11 +50,11 @@ const links = [
 
     <!-- Utilities: pushed to the bottom. Remove "util-start" from the first one to keep everything at the top. -->
     <li class="util-start">
-      <!-- Placeholder: no action yet -->
-      <button class="item" type="button" title="Coming soon" aria-disabled="true">
+      <button class="item" type="button" data-notif-toggle aria-expanded="false" aria-controls="notif-panel">
         <span class="slot">
           <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={ICON.bell} />
+          <span class="notif-dot" data-notif-dot hidden></span>
         </span>
         <span class="label" data-i18n="Notification">Notification</span>
       </button>
@@ -318,10 +318,15 @@ const links = [
 
   /* The icon always sits in a column exactly as wide as the collapsed rail, so it never shifts. */
   .slot {
+    position: relative;
     flex: none;
     display: grid;
     place-items: center;
     width: calc(var(--rail-w) - 1px);
+  }
+  .slot .notif-dot {
+    top: calc(50% - 0.85rem);
+    left: calc(50% + 0.3rem);
   }
   .ico {
     width: 1.4rem;
@@ -369,6 +374,22 @@ const links = [
   .rail.instant,
   .rail.instant .label {
     transition: none !important;
+  }
+
+    /* The bell stays highlighted while its panel is open. */
+  .item[aria-expanded='true'] {
+    color: var(--color-text);
+  }
+
+  /* While the notification panel is open the rail stays narrow, so it does not cover the panel. */
+  .rail.locked,
+  .rail.locked:hover,
+  .rail.locked:has(:focus-visible) {
+    width: var(--rail-w) !important;
+    box-shadow: none !important;
+  }
+  .rail.locked .label {
+    opacity: 0 !important;
   }
   
   .avatar {

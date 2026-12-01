@@ -37,6 +37,7 @@ const PERMISSION_LABELS: Record<string, string> = {
   'settings.manage': 'Change site settings',
   'site.publish': 'Publish the website',
   'audit.view': 'View activity log',
+  'notifications.all': 'See all likes',
 };
 
 /** Friendly name for a permission. Unknown ones become "Some thing" from "some.thing". */

@@ -25,6 +25,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 30       # the notification panel lists the latest commits
 
       - name: Keep Supabase project awake
         if: ${{ vars.PUBLIC_SUPABASE_URL != '' }}

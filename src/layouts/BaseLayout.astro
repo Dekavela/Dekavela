@@ -11,6 +11,7 @@ import { site } from '../lib/site';
 import SideRail from '../components/SideRail.astro';
 import ScrollDots from '../components/ScrollDots.astro';
 import BottomBar from '../components/BottomBar.astro';
+import NotificationPanel from '../components/NotificationPanel.astro';
 
 interface Props {
   title?: string;
@@ -96,6 +97,7 @@ const csp = [
     <a class="skip-link" href="#main">Skip to content</a>
     <Nav />
     <SideRail />
+    <NotificationPanel />
     <ScrollDots />
     <BottomBar />
     <main id="main">

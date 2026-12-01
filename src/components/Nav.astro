@@ -51,6 +51,15 @@ const accountsConfigured = Boolean(
         </ul>
       </nav>
 
+      <button class="bell" type="button" data-notif-toggle aria-label="Notifications"
+        aria-expanded="false" aria-controls="notif-panel">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16Z"/><path d="M10 21h4"/>
+        </svg>
+        <span class="notif-dot" data-notif-dot hidden></span>
+      </button>
+
       <button
         class="burger"
         type="button"
@@ -549,7 +558,35 @@ const accountsConfigured = Boolean(
       margin-left: 0;
     }
   }
+  
+    /* ----- Notification bell (phones only: on desktop it lives in the left rail) ----- */
+  .bell {
+    position: relative;
+    display: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-right: var(--space-1);
+    border: 1px solid var(--color-text);
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+  .bell svg {
+    width: 1.3rem;
+    height: 1.3rem;
+  }
+  .bell .notif-dot {
+    top: 6px;
+    right: 6px;
+  }
+  @media (max-width: 760px) {
+    .bell {
+      display: inline-grid;
+    }
+  }
 </style>
+
 
 <!-- Global because these touch <html> and need shared animation names. -->
 <style is:global>
