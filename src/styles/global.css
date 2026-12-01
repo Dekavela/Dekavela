@@ -701,6 +701,17 @@ html.js .reveal.in {
   ::view-transition-new(side-rail) {
     animation: none;
   }
+
+    /* The bottom bar animates itself, so the page fade must not also cross-fade it. */
+  ::view-transition-group(bottom-bar) {
+    animation-duration: 0s;
+  }
+  ::view-transition-old(bottom-bar) {
+    display: none;
+  }
+  ::view-transition-new(bottom-bar) {
+    animation: none;
+  }
 }
 @keyframes vt-out {
   to { opacity: 0; }
@@ -743,4 +754,12 @@ html.protect [contenteditable='true'],
 html.protect [data-allow-select] {
   -webkit-user-select: text;
   user-select: text;
+}
+
+/* ---------- Mobile bottom bar ---------- */
+/* Space at the bottom so the footer is never covered by the floating bar. */
+@media (max-width: 760px) {
+  body {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
 }

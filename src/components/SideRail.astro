@@ -160,8 +160,11 @@ const links = [
       }
     }
 
-    function showDash(on) { dashItem.hidden = !on; }
-
+    function showDash(on) {
+      dashItem.hidden = !on;
+      // Tells the mobile bottom bar too.
+      document.dispatchEvent(new CustomEvent('dekavela:staff', { detail: !!on }));
+    }
     function readJson(key) {
       try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; }
     }

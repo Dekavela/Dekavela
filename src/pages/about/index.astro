@@ -34,8 +34,8 @@ const initials = (name: string) =>
     lead={org.intro}
   />
 
-  <!-- Facts -->
-  <section class="section container">
+    <!-- Facts -->
+  <section class="section container" data-dot="Facts">
     <dl class="facts">
       <div><dt>Organization</dt><dd>{org.fullName}</dd></div>
       <div><dt>School</dt><dd>{org.school}</dd></div>
@@ -46,7 +46,7 @@ const initials = (name: string) =>
   </section>
 
   <!-- Vision & mission -->
-  <section class="section container vm">
+  <section class="section container vm" data-dot="Vision & Mission">
     <div>
       <p class="eyebrow">Vision</p>
       <p class="statement">{org.vision}</p>
@@ -59,24 +59,22 @@ const initials = (name: string) =>
     </div>
   </section>
 
-  <!-- History -->
-  <section class="section container">
-    <SectionHeading eyebrow="History" title="Our story" />
-    <ol class="timeline">
-      {org.history.map((h) => (
+  <!-- Core board -->
+  <section class="section container" data-dot="Core Board">
+    <SectionHeading eyebrow={`Term ${org.term}`} title="Core board" />
+    <ul class="board">
+      {board.map((m) => (
         <li>
-          <span class="year">{h.year}</span>
-          <div>
-            <h3>{h.title}</h3>
-            <p>{h.text}</p>
-          </div>
+          <span class="avatar" aria-hidden="true">{initials(m.name)}</span>
+          <p class="m-name">{m.name}</p>
+          <p class="m-role">{m.role}</p>
         </li>
       ))}
-    </ol>
+    </ul>
   </section>
 
   <!-- Divisions -->
-  <section id="divisions" class="section container">
+  <section id="divisions" class="section container" data-dot="Divisions">
     <SectionHeading eyebrow="Structure" title="Divisions" />
     <div class="division-list">
       {byDivision.map((d) => (
@@ -95,22 +93,24 @@ const initials = (name: string) =>
     </div>
   </section>
 
-  <!-- Core board -->
-  <section class="section container">
-    <SectionHeading eyebrow={`Term ${org.term}`} title="Core board" />
-    <ul class="board">
-      {board.map((m) => (
+  <!-- History -->
+  <section class="section container" data-dot="Our Story">
+    <SectionHeading eyebrow="History" title="Our story" />
+    <ol class="timeline">
+      {org.history.map((h) => (
         <li>
-          <span class="avatar" aria-hidden="true">{initials(m.name)}</span>
-          <p class="m-name">{m.name}</p>
-          <p class="m-role">{m.role}</p>
+          <span class="year">{h.year}</span>
+          <div>
+            <h3>{h.title}</h3>
+            <p>{h.text}</p>
+          </div>
         </li>
       ))}
-    </ul>
+    </ol>
   </section>
 
   <!-- Contact -->
-  <section class="section container contact">
+  <section class="section container contact" data-dot="Contact">
     <SectionHeading eyebrow="Contact" title=". . ." />
     <p>
       <a class="mail" href={`mailto:${site.email}`}>{site.email}</a>

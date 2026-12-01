@@ -10,6 +10,7 @@ import { url } from '../lib/url';
 import { site } from '../lib/site';
 import SideRail from '../components/SideRail.astro';
 import ScrollDots from '../components/ScrollDots.astro';
+import BottomBar from '../components/BottomBar.astro';
 
 interface Props {
   title?: string;
@@ -52,7 +53,7 @@ const csp = [
   <head>
     <meta charset="utf-8" />
     {import.meta.env.PROD && <meta http-equiv="Content-Security-Policy" content={csp} />}
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <script is:inline>
       // Runs before the first paint: sets the theme (no white flash) and decides whether to play the nav intro.
       (function () {
@@ -96,6 +97,7 @@ const csp = [
     <Nav />
     <SideRail />
     <ScrollDots />
+    <BottomBar />
     <main id="main">
       <slot />
     </main>
