@@ -1,0 +1,189 @@
+---
+// src/pages/admin/review/index.astro
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import PageHeader from '../../../components/PageHeader.astro';
+---
+
+<BaseLayout title="Review — Dekavela" noindex>
+  <PageHeader
+    eyebrow="Admin"
+    title="Review"
+    lead="Work waiting for approval. Posts and products publish by themselves if nobody reviews them in time."
+  />
+
+  <section class="section container">
+    <p id="loading" class="form-msg">Checking your access…</p>
+    <div id="denied" class="empty" hidden>You do not have access to this area.</div>
+
+    <div id="panel" hidden>
+      <p id="status" class="form-msg" role="status" aria-live="polite"></p>
+      <ul id="queue" class="admin-list"></ul>
+    </div>
+  </section>
+</BaseLayout>
+
+<!-- is:global because the rows are created by JavaScript. -->
+<style is:global>
+  .rv-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+  }
+  .rv-actions .btn {
+    padding: 0.7rem 1.2rem;
+  }
+  .rv-msg {
+    font-size: 0.85rem;
+    color: var(--color-muted);
+  }
+</style>
+
+<script>
+  import { authAvailable, getSession } from '../../../lib/auth';
+  import { getMyAccess, can, type Access } from '../../../lib/access';
+  import {
+    fetchQueue, approveItem, sendBackItem, editPath, kindLabel, publishPerm, type QueueItem,
+  } from '../../../lib/admin-review';
+  import { contentError } from '../../../lib/admin-posts';
+  import { untilText } from '../../../lib/review';
+  import { url } from '../../../lib/url';
+
+  const $ = (id: string) => document.getElementById(id) as HTMLElement;
+
+  let access: Access;
+  let busy = false;
+  let flash = '';
+
+  const list = $('queue');
+  const statusEl = $('status');
+
+  const ago = (iso: string) => {
+    const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+    if (m < 1) return 'just now';
+    if (m < 60) return `${m} min ago`;
+    return `${Math.round(m / 60)} h ago`;
+  };
+
+  function button(label: string, cls: string) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = cls;
+    b.textContent = label;
+    return b;
+  }
+
+  async function act(
+    buttons: HTMLButtonElement[],
+    msg: HTMLElement,
+    run: () => Promise<void>,
+    done: string
+  ) {
+    if (busy) return;
+    busy = true;
+    buttons.forEach((b) => (b.disabled = true));
+    msg.textContent = 'Saving…';
+    try {
+      await run();
+      flash = done;
+      busy = false;
+      await load();
+      return;
+    } catch (err) {
+      msg.textContent = contentError(err);
+      buttons.forEach((b) => (b.disabled = false));
+    }
+    busy = false;
+  }
+
+  function makeRow(q: QueueItem): HTMLLIElement {
+    const li = document.createElement('li');
+    li.className = 'admin-row';
+
+    // Everything below uses textContent, never innerHTML, because titles and names come from users.
+    const main = document.createElement('div');
+    const a = document.createElement('a');
+    a.className = 'title';
+    a.href = `${url(editPath(q.kind))}?id=${encodeURIComponent(q.id)}`;
+    a.textContent = q.title;
+    const sub = document.createElement('span');
+    sub.className = 'sub';
+    sub.textContent = `${kindLabel(q.kind)} · by ${q.author ?? 'unknown'} · submitted ${ago(q.submitted_at)}`;
+    main.append(a, sub);
+
+    const pill = document.createElement('span');
+    pill.className = 'pill live';
+    pill.textContent = q.auto_publish_at
+      ? `Publishes ${untilText(q.auto_publish_at)}`
+      : 'Needs approval';
+
+    li.append(main, pill);
+
+    if (can(access, publishPerm(q.kind))) {
+      const actions = document.createElement('div');
+      actions.className = 'rv-actions';
+      const approve = button('Approve & publish', 'btn');
+      const back = button('Send back', 'btn btn--ghost');
+      const msg = document.createElement('p');
+      msg.className = 'rv-msg';
+      msg.setAttribute('role', 'status');
+
+      approve.addEventListener('click', () =>
+        act([approve, back], msg, () => approveItem(q.kind, q.id),
+          `Published “${q.title}”. It appears on the site after the next rebuild.`)
+      );
+      back.addEventListener('click', () => {
+        const note = prompt('What should the author change? (optional, up to 300 characters)');
+        if (note === null) return;
+        act([approve, back], msg, () => sendBackItem(q.kind, q.id, note.trim().slice(0, 300) || null),
+          `Sent “${q.title}” back to draft.`);
+      });
+
+      actions.append(approve, back, msg);
+      li.append(actions);
+    }
+    return li;
+  }
+
+  async function load() {
+    if (busy) return;
+    try {
+      const rows = await fetchQueue();
+      list.replaceChildren(...rows.map(makeRow));
+      const base = rows.length === 0 ? 'Nothing is waiting for review.' : `${rows.length} waiting for review.`;
+      statusEl.textContent = flash ? `${flash} ${base}` : base;
+      flash = '';
+    } catch (err) {
+      statusEl.textContent = contentError(err);
+    }
+  }
+
+  async function main() {
+    const loading = $('loading');
+
+    if (!authAvailable) {
+      loading.hidden = true;
+      $('denied').hidden = false;
+      return;
+    }
+    if (!(await getSession())) {
+      location.replace(url('login/'));
+      return;
+    }
+
+    const mine = await getMyAccess();
+    loading.hidden = true;
+    if (!mine || mine.role === 'user') {
+      $('denied').hidden = false;
+      return;
+    }
+    access = mine;
+    $('panel').hidden = false;
+
+    await load();
+    window.setInterval(load, 30_000);   // keeps the countdowns and the list fresh
+  }
+
+  main();
+</script>

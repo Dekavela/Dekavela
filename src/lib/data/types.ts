@@ -22,6 +22,7 @@ export interface RawEvent {
   schedule?: ScheduleItem[];
   organizers?: string[];
   published: boolean;
+  liveAt?: string; // when it first went live
 }
 
 export interface RawPost {
@@ -40,6 +41,7 @@ export interface RawPost {
   download?: string;
   eventSlug?: string;
   published: boolean;
+  liveAt?: string; // when it first went live
 }
 
 export interface RawProduct {
@@ -59,6 +61,7 @@ export interface RawProduct {
 
 export interface ContentSnapshot {
   generatedAt: string;
+  stamp?: string; // fingerprint of the published content this build was made from
   categories: Category[];
   events: RawEvent[];
   posts: RawPost[];

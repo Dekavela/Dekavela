@@ -1,0 +1,245 @@
+---
+// src/pages/admin/activity/index.astro
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import PageHeader from '../../../components/PageHeader.astro';
+---
+
+<BaseLayout title="Activity — Dekavela" noindex>
+  <PageHeader
+    eyebrow="Admin"
+    title="Activity"
+    lead="Who published, reviewed, scheduled, changed roles or rebuilt the website."
+  />
+
+  <section class="section container">
+    <p id="loading" class="form-msg">Checking your access…</p>
+    <div id="denied" class="empty" hidden>You do not have access to this area.</div>
+
+    <div id="panel" hidden>
+      <nav class="filter-chips filter-chips--wrap" id="group-chips" aria-label="Filter activity">
+        <a href="#" data-group="" aria-current="page">Everything</a>
+        <a href="#" data-group="content">Content</a>
+        <a href="#" data-group="roles">Roles</a>
+        <a href="#" data-group="site">Website</a>
+      </nav>
+
+      <p id="status" class="form-msg" role="status" aria-live="polite"></p>
+      <ul id="log" class="admin-list"></ul>
+      <p><button id="more" class="btn btn--ghost" type="button" hidden>Load more</button></p>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  #group-chips {
+    margin-top: var(--space-2);
+  }
+  #more {
+    margin-top: var(--space-4);
+  }
+</style>
+
+<!-- is:global because the rows are created by JavaScript. -->
+<style is:global>
+  .log-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 0.25rem var(--space-3);
+    padding-block: var(--space-2);
+    border-bottom: 1px solid var(--color-line);
+  }
+  .log-text {
+    color: inherit;
+    overflow-wrap: anywhere;
+  }
+  .log-text strong {
+    font-weight: 600;
+  }
+  @media (hover: hover) {
+    a.log-text:hover {
+      text-decoration: underline;
+    }
+  }
+  .log-when {
+    font-size: 0.82rem;
+    color: var(--color-muted);
+    white-space: nowrap;
+  }
+  @media (max-width: 760px) {
+    .log-row {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<script>
+  import { authAvailable, getSession } from '../../../lib/auth';
+  import { getMyAccess, can, roleLabel } from '../../../lib/access';
+  import { listActivity, activityError, type AuditRow, type Group } from '../../../lib/admin-activity';
+  import { editPath, type Kind } from '../../../lib/admin-review';
+  import { whenText } from '../../../lib/review';
+  import { url } from '../../../lib/url';
+
+  const $ = (id: string) => document.getElementById(id) as HTMLElement;
+  const PAGE_SIZE = 30;
+
+  let group: Group = '';
+  let offset = 0;
+  let total = 0;
+  let ticket = 0;
+
+  const list = $('log');
+  const statusEl = $('status');
+  const moreBtn = $('more') as HTMLButtonElement;
+
+  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+  const stamp = (iso: string) =>
+    new Date(iso).toLocaleString('en-GB', {
+      day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+      hourCycle: 'h23', timeZone: 'Asia/Jakarta',
+    });
+
+  /** Turns one log entry into a sentence. `who` is shown in bold, `text` follows it. */
+  function describe(r: AuditRow): { who?: string; text: string; href?: string } {
+    const d = r.details as Record<string, string | null | undefined>;
+    const who = r.actor ?? 'Someone';
+
+    if (r.action === 'site.build') return { who, text: ' rebuilt the website' };
+
+    if (r.action === 'role.set') {
+      const from = d.from ? roleLabel(String(d.from)) : 'unknown';
+      const to = d.to ? roleLabel(String(d.to)) : 'unknown';
+      return { who, text: ` changed ${r.target ?? 'an account'}’s role from ${from} to ${to}` };
+    }
+
+    if (r.action === 'content.status') {
+      const kind = String(d.kind ?? 'item');
+      const title = `“${d.title ?? ''}”`;
+      const href =
+        d.id && (d.kind === 'post' || d.kind === 'event' || d.kind === 'product')
+          ? `${url(editPath(d.kind as Kind))}?id=${encodeURIComponent(String(d.id))}`
+          : undefined;
+      const from = d.from ?? '';
+      const to = d.to ?? '';
+
+      if (d.by === 'system') {
+        return { text: `${cap(kind)} ${title} was published automatically because nobody reviewed it in time`, href };
+      }
+      if (d.by === 'scheduler') {
+        return { text: `${cap(kind)} ${title} went live as scheduled`, href };
+      }
+
+      let verb: string;
+      if (to === 'pending') verb = `submitted ${kind} ${title} for review`;
+      else if (to === 'scheduled') {
+        verb = `scheduled ${kind} ${title}` + (d.at ? ` for ${whenText(String(d.at))}` : '');
+      } else if (to === 'published') {
+        verb =
+          from === 'pending' ? `approved and published ${kind} ${title}`
+          : from === 'scheduled' ? `published ${kind} ${title} now, ahead of its schedule`
+          : `published ${kind} ${title}`;
+      } else {
+        verb =
+          from === 'published' ? `unpublished ${kind} ${title}`
+          : from === 'scheduled' ? `cancelled the schedule for ${kind} ${title}`
+          : `moved ${kind} ${title} back to draft`;
+      }
+      return { who, text: ` ${verb}`, href };
+    }
+
+    return { who, text: ` ${r.action}` };   // an action this page does not know yet
+  }
+
+  function makeRow(r: AuditRow): HTMLLIElement {
+    const li = document.createElement('li');
+    li.className = 'log-row';
+
+    const d = describe(r);
+    // Everything below uses textContent, never innerHTML, because names and titles come from users.
+    let text: HTMLElement;
+    if (d.href) {
+      const a = document.createElement('a');
+      a.href = d.href;
+      text = a;
+    } else {
+      text = document.createElement('p');
+    }
+    text.className = 'log-text';
+    if (d.who) {
+      const b = document.createElement('strong');
+      b.textContent = d.who;
+      text.append(b);
+    }
+    text.append(d.text);
+
+    const when = document.createElement('span');
+    when.className = 'log-when';
+    when.textContent = stamp(r.at);
+
+    li.append(text, when);
+    return li;
+  }
+
+  async function load(reset: boolean) {
+    const run = ++ticket;
+    if (reset) {
+      offset = 0;
+      list.replaceChildren();
+    }
+    statusEl.textContent = 'Loading…';
+    moreBtn.hidden = true;
+
+    try {
+      const { rows, total: count } = await listActivity(group, offset, PAGE_SIZE);
+      if (run !== ticket) return;
+      list.append(...rows.map(makeRow));
+      offset += rows.length;
+      total = count;
+      statusEl.textContent = total === 0 ? 'Nothing recorded yet.' : `${total} ${total === 1 ? 'entry' : 'entries'}.`;
+      moreBtn.hidden = offset >= total;
+    } catch (err) {
+      if (run !== ticket) return;
+      statusEl.textContent = activityError(err);
+    }
+  }
+
+  async function main() {
+    const loading = $('loading');
+
+    if (!authAvailable) {
+      loading.hidden = true;
+      $('denied').hidden = false;
+      return;
+    }
+    if (!(await getSession())) {
+      location.replace(url('login/'));
+      return;
+    }
+
+    const access = await getMyAccess();
+    loading.hidden = true;
+    if (!access || !can(access, 'audit.view')) {
+      $('denied').hidden = false;
+      return;
+    }
+    $('panel').hidden = false;
+
+    const chips = Array.from($('group-chips').querySelectorAll<HTMLAnchorElement>('a'));
+    chips.forEach((chip) =>
+      chip.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        group = (chip.dataset.group ?? '') as Group;
+        chips.forEach((c) => c.removeAttribute('aria-current'));
+        chip.setAttribute('aria-current', 'page');
+        load(true);
+      })
+    );
+
+    moreBtn.addEventListener('click', () => load(false));
+    load(true);
+  }
+
+  main();
+</script>

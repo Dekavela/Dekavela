@@ -21,7 +21,10 @@ export interface EventRow {
   cover_url: string | null;
   schedule: ScheduleItem[];
   organizers: string[];
-  status: 'draft' | 'published';
+  status: 'draft' | 'pending' | 'scheduled' | 'published';
+  auto_publish_at: string | null;
+  scheduled_at: string | null;
+  review_note: string | null;
   updated_at: string;
 }
 
@@ -30,7 +33,13 @@ export type EventSummary = Pick<
   'id' | 'slug' | 'title' | 'location' | 'starts_at' | 'ends_at' | 'status' | 'updated_at'
 >;
 
-export type EventInput = Omit<EventRow, 'id' | 'slug' | 'updated_at'>;
+export type EventInput = Omit<
+  EventRow,
+  'id' | 'slug' | 'updated_at' | 'auto_publish_at' | 'review_note' | 'scheduled_at'
+> & {
+  review_note?: string | null;
+  scheduled_at?: string | null;
+};
 
 function db() {
   if (!supabase) throw new Error('not_configured');

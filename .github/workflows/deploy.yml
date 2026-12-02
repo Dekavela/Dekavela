@@ -6,9 +6,8 @@ on:
     branches: [main]
   workflow_dispatch:        # manual "Run workflow" button
   schedule:
-    - cron: '0 17 * * *'    # 17:00 UTC = 00:00 WIB, so event statuses refresh daily
-  # Added later:
-  #   repository_dispatch (rebuild when admin publishes content)
+    - cron: '0 17 * * *'    # 17:00 UTC = 00:00 WIB: always rebuild, so event statuses refresh daily
+    - cron: '*/15 * * * *'  # every 15 minutes: rebuild ONLY if published content changed
 
 permissions:
   contents: read
@@ -20,7 +19,59 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Cheap check. For everything except the 15-minute schedule it simply says "build".
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
+    steps:
+      - name: Has published content changed?
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          CRON: ${{ github.event.schedule }}
+          SUPABASE_URL: ${{ vars.PUBLIC_SUPABASE_URL }}
+          SUPABASE_KEY: ${{ vars.PUBLIC_SUPABASE_ANON_KEY }}
+          LIVE_URL: https://dekavela.github.io/Dekavela/content-stamp.txt
+        run: |
+          if [ "$EVENT" != "schedule" ] || [ "$CRON" != "*/15 * * * *" ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
+            echo "Supabase is not configured: nothing to compare."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          AUTH=()
+          case "$SUPABASE_KEY" in eyJ*) AUTH=(-H "Authorization: Bearer $SUPABASE_KEY");; esac
+
+          # What the database says now. If this fails, do nothing rather than rebuild blindly.
+          NEW=$(curl -fsS -X POST "$SUPABASE_URL/rest/v1/rpc/content_stamp" \
+                  -H "apikey: $SUPABASE_KEY" "${AUTH[@]}" \
+                  -H "Content-Type: application/json" -d '{}' | tr -d '"[:space:]') || NEW=""
+          if [ -z "$NEW" ]; then
+            echo "Could not read the content stamp. Skipping."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # What the live site was built from. A missing file means "never stamped": build.
+          OLD=$(curl -fsS "$LIVE_URL?t=$(date +%s)" | tr -d '[:space:]') || OLD=""
+
+          if [ "$NEW" = "$OLD" ]; then
+            echo "No change since the last deploy."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Content changed ($OLD -> $NEW). Rebuilding."
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: check
+    if: needs.check.outputs.build == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

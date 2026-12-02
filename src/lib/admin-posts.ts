@@ -19,13 +19,23 @@ export interface PostRow {
   height: number | null;
   alt: string | null;
   download_url: string | null;
-  status: 'draft' | 'published';
+  status: 'draft' | 'pending' | 'scheduled' | 'published';
+  auto_publish_at: string | null;
+  scheduled_at: string | null;
+  review_note: string | null;
   updated_at: string;
 }
 
+
 export type PostSummary = Pick<PostRow, 'id' | 'slug' | 'title' | 'category' | 'status' | 'published_at' | 'updated_at'>;
 
-export type PostInput = Omit<PostRow, 'id' | 'slug' | 'updated_at'>;
+export type PostInput = Omit<
+  PostRow,
+  'id' | 'slug' | 'updated_at' | 'auto_publish_at' | 'review_note' | 'scheduled_at'
+> & {
+  review_note?: string | null;   // only set when an admin sends an item back
+  scheduled_at?: string | null;  // only set when an admin schedules an item
+};
 
 function db() {
   if (!supabase) throw new Error('not_configured');
@@ -141,6 +151,7 @@ export function contentError(err: unknown): string {
   const msg = e?.message ?? '';
 
   if (msg.includes('not_allowed')) return 'You do not have permission to do that.';
+  if (msg.includes('bad_publish_time')) return 'Choose a publish time in the future.';
   if (msg.includes('slug_locked')) return 'The web address cannot be changed after the first save.';
   if (msg.includes('not_saved')) return 'Not saved. You may not have permission, or the item no longer exists.';
 

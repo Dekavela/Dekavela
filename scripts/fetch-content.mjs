@@ -58,6 +58,15 @@ const paragraphs = (text) =>
     .filter(Boolean);
 
 try {
+    // Fetched BEFORE the content, so a change that lands during the build is noticed by the next check.
+  const stamp = await fetch(`${BASE}/rest/v1/rpc/content_stamp`, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: '{}',
+  })
+    .then((r) => (r.ok ? r.json() : ''))
+    .catch(() => '');
+
   const [categories, events, posts, products] = await Promise.all([
     fetchAll('categories', 'select=slug,name,description&order=sort_order,slug'),
     fetchAll('events', 'select=*&status=eq.published&order=id'),
@@ -67,6 +76,7 @@ try {
 
   const snapshot = {
     generatedAt: new Date().toISOString(),
+    stamp: typeof stamp === 'string' ? stamp : '',
     categories,
     events: events.map((e) => ({
       slug: e.slug,
@@ -80,6 +90,7 @@ try {
       schedule: e.schedule?.length ? e.schedule : undefined,
       organizers: e.organizers?.length ? e.organizers : undefined,
       published: true,
+      liveAt: e.live_at ?? undefined,
     })),
     posts: posts.map((p) => ({
       slug: p.slug,
@@ -97,6 +108,7 @@ try {
       download: p.download_url ?? undefined,
       eventSlug: p.event?.slug ?? undefined, // a draft event is not linked
       published: true,
+      liveAt: p.live_at ?? undefined,
     })),
     products: products.map((p) => ({
       slug: p.slug,

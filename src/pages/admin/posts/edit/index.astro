@@ -91,14 +91,25 @@ import { url } from '../../../../lib/url';
 
         <div>
           <p class="eyebrow">Status: <span id="status-label"></span></p>
+          <div class="field" id="publish-at-field" hidden>
+            <label for="f-publish-at">Publish automatically at (Jakarta time, optional)</label>
+            <input id="f-publish-at" type="datetime-local" />
+            <span class="hint">Pick a date and press Schedule. The website updates within about 15 minutes after that time.</span>
+          </div>
+          <p id="review-info" class="hint-text" aria-live="polite"></p>
           <p id="msg" class="form-msg" role="status" aria-live="polite"></p>
           <div class="btn-row">
             <button class="btn" type="submit" id="btn-save">Save draft</button>
+            <button class="btn" type="button" id="btn-submit" hidden>Submit for review</button>
             <button class="btn" type="button" id="btn-publish" hidden>Publish</button>
+            <button class="btn btn--ghost" type="button" id="btn-schedule" hidden>Schedule</button>
+            <button class="btn btn--ghost" type="button" id="btn-unschedule" hidden>Cancel schedule</button>
+            <button class="btn btn--ghost" type="button" id="btn-withdraw" hidden>Withdraw</button>
+            <button class="btn btn--ghost" type="button" id="btn-sendback" hidden>Send back</button>
             <button class="btn btn--ghost" type="button" id="btn-unpublish" hidden>Unpublish</button>
             <button class="btn btn--danger" type="button" id="btn-delete" hidden>Delete</button>
           </div>
-          <p class="hint-text">Published posts appear on the public website after the next site rebuild.</p>
+          <p class="hint-text">Published items appear on the public website after the next site rebuild.</p>
         </div>
       </div>
     </form>
@@ -174,6 +185,9 @@ import { url } from '../../../../lib/url';
   import { makeUuid } from '../../../../lib/likes';
   import { slugify } from '../../../../lib/text';
   import { url } from '../../../../lib/url';
+  import {
+    applyReviewButtons, reviewInfo, statusLabel, savedMessage, scheduleToInput, scheduleFromInput, type Status,
+  } from '../../../../lib/review';
 
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -183,7 +197,7 @@ import { url } from '../../../../lib/url';
   const FULL_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
   const FULL_MAX_BYTES = 5 * 1024 * 1024;
 
-  type Target = 'draft' | 'published';
+  type Target = Status;
 
   // ----- Date helpers: the form works in Jakarta time, the database stores UTC -----
   const toJakartaInput = (iso: string) =>
@@ -286,6 +300,13 @@ import { url } from '../../../../lib/url';
     const msg = $('msg');
     const saveBtn = $<HTMLButtonElement>('btn-save');
     const publishBtn = $<HTMLButtonElement>('btn-publish');
+    const submitBtn = $<HTMLButtonElement>('btn-submit');
+    const withdrawBtn = $<HTMLButtonElement>('btn-withdraw');
+    const sendBackBtn = $<HTMLButtonElement>('btn-sendback');
+    const scheduleBtn = $<HTMLButtonElement>('btn-schedule');
+    const unscheduleBtn = $<HTMLButtonElement>('btn-unschedule');
+    const publishAtField = $('publish-at-field');
+    const publishAt = $<HTMLInputElement>('f-publish-at');
     const unpublishBtn = $<HTMLButtonElement>('btn-unpublish');
     const deleteBtn = $<HTMLButtonElement>('btn-delete');
     const chooseBtn = $<HTMLButtonElement>('btn-choose');
@@ -355,14 +376,20 @@ import { url } from '../../../../lib/url';
     }
 
     function renderButtons() {
-      const published = current?.status === 'published';
       const canPublish = can(access, 'posts.publish');
-      saveBtn.textContent = published ? 'Save changes' : 'Save draft';
-      saveBtn.dataset.target = published ? 'published' : 'draft';
-      publishBtn.hidden = published || !canPublish;
-      unpublishBtn.hidden = !published || !canPublish;
+      applyReviewButtons(
+        {
+          save: saveBtn, submit: submitBtn, publish: publishBtn, unpublish: unpublishBtn,
+          sendBack: sendBackBtn, withdraw: withdrawBtn, schedule: scheduleBtn, cancelSchedule: unscheduleBtn,
+        },
+        current?.status ?? null,
+        canPublish
+      );
       deleteBtn.hidden = !current || !can(access, 'posts.delete');
-      $('status-label').textContent = !current ? 'New post' : published ? 'Published' : 'Draft';
+      $('status-label').textContent = !current ? 'New post' : statusLabel(current.status);
+      $('review-info').textContent = reviewInfo(current, canPublish);
+      publishAtField.hidden = !(canPublish && (current?.status ?? 'draft') !== 'published');
+      publishAt.value = current?.scheduled_at ? scheduleToInput(current.scheduled_at) : '';
       f.slug.readOnly = !!current;
       $('slug-hint').textContent = current
         ? 'The web address is fixed after the first save.'
@@ -371,7 +398,7 @@ import { url } from '../../../../lib/url';
 
     function setBusy(on: boolean) {
       busy = on;
-      [saveBtn, publishBtn, unpublishBtn, deleteBtn, chooseBtn, removeImageBtn, removeDownloadBtn].forEach(
+      [saveBtn, submitBtn, publishBtn, withdrawBtn, sendBackBtn, scheduleBtn, unscheduleBtn, unpublishBtn, deleteBtn, chooseBtn, removeImageBtn, removeDownloadBtn].forEach(
         (b) => (b.disabled = on)
       );
     }
@@ -472,9 +499,16 @@ import { url } from '../../../../lib/url';
     });
 
     // ----- Saving -----
-    async function save(target: Target) {
+    async function save(target: Target, note?: string | null, when?: string) {
       if (busy) return;
       showMessage(msg, '');
+      if (target === 'scheduled') {
+        if (!when) return showMessage(msg, 'Pick the date and time to publish.', 'error');
+        const unchanged =
+          current?.status === 'scheduled' && !!current.scheduled_at && Date.parse(current.scheduled_at) === Date.parse(when);
+        if (!unchanged && Date.parse(when) < Date.now() + 60_000)
+          return showMessage(msg, 'Choose a time at least a minute in the future.', 'error');
+      }
 
       const title = f.title.value.trim();
       const slug = (current?.slug ?? f.slug.value.trim());
@@ -494,8 +528,8 @@ import { url } from '../../../../lib/url';
       if (tags.some((t) => t.length > 30)) return showMessage(msg, 'Each tag can be up to 30 characters.', 'error');
 
       const willHaveImage = pending.variants || (!pending.removeImage && current?.image_url);
-      if (target === 'published' && !willHaveImage && current?.status !== 'published') {
-        if (!confirm('This post has no image. Publish it anyway?')) return;
+      if (target !== 'draft' && !willHaveImage && current?.status !== target) {
+        if (!confirm('This post has no image. Continue anyway?')) return;
       }
 
       setBusy(true);
@@ -557,6 +591,8 @@ import { url } from '../../../../lib/url';
           alt: f.alt.value.trim() || null,
           download_url,
           status: target,
+          ...(note !== undefined ? { review_note: note } : {}),
+          ...(target === 'scheduled' && when ? { scheduled_at: when } : {}),
         };
 
         const saved = current
@@ -584,6 +620,7 @@ import { url } from '../../../../lib/url';
           target === 'published' ? 'Saved and published. It appears on the site after the next rebuild.' : 'Saved as a draft.',
           'ok'
         );
+        showMessage(msg, savedMessage(target, note !== undefined, saved.scheduled_at), 'ok');
       } catch (err) {
         await removeFiles(uploaded); // nothing half-finished is left behind
         showMessage(msg, contentError(err), 'error');
@@ -592,12 +629,23 @@ import { url } from '../../../../lib/url';
       }
     }
 
+    const whenIso = () => (publishAt.value ? scheduleFromInput(publishAt.value) : undefined);
     form.addEventListener('submit', (ev) => {
       ev.preventDefault();
-      save((saveBtn.dataset.target as Target) ?? 'draft');
+      const target = (saveBtn.dataset.target as Target) ?? 'draft';
+      save(target, undefined, target === 'scheduled' ? whenIso() : undefined);
     });
+    scheduleBtn.addEventListener('click', () => save('scheduled', undefined, whenIso()));
+    unscheduleBtn.addEventListener('click', () => save('draft'));
     publishBtn.addEventListener('click', () => save('published'));
+    submitBtn.addEventListener('click', () => save('pending'));
+    withdrawBtn.addEventListener('click', () => save('draft'));
     unpublishBtn.addEventListener('click', () => save('draft'));
+    sendBackBtn.addEventListener('click', () => {
+      const note = prompt('What should the author change? (optional, up to 300 characters)');
+      if (note === null) return;                       // cancelled
+      save('draft', note.trim().slice(0, 300) || null);
+    });
 
     deleteBtn.addEventListener('click', async () => {
       if (!current || busy) return;

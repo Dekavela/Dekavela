@@ -1,0 +1,197 @@
+---
+// src/components/AdminNav.astro
+// Left menu shown on every /admin/ page (added once in BaseLayout).
+// Which links appear depends on the permissions the database reports. The database
+// still protects every action, so hiding a link is only a convenience.
+import { url } from '../lib/url';
+
+const path = Astro.url.pathname;
+const current = (href: string) =>
+  href === 'admin/' ? path === url(href) : path.startsWith(url(href));
+
+const sections = [
+  { label: 'Dashboard', href: 'admin/', perm: '' },
+  { label: 'Review', href: 'admin/review/', perm: '' },
+  { label: 'All content', href: 'admin/content/', perm: '' },
+  { label: 'Posts', href: 'admin/posts/', perm: 'posts.edit' },
+  { label: 'Events', href: 'admin/events/', perm: 'events.edit' },
+  { label: 'Marketplace', href: 'admin/products/', perm: 'products.edit' },
+  { label: 'Media', href: 'admin/media/', perm: 'media.manage' },
+  { label: 'Categories', href: 'admin/categories/', perm: 'categories.manage' },
+  { label: 'Users', href: 'admin/users/', perm: 'users.view' },
+  { label: 'Activity', href: 'admin/activity/', perm: 'audit.view' },
+];
+
+const create = [
+  { label: '+ New post', href: 'admin/posts/edit/', perm: 'posts.create' },
+  { label: '+ New event', href: 'admin/events/edit/', perm: 'events.create' },
+  { label: '+ New product', href: 'admin/products/edit/', perm: 'products.create' },
+];
+---
+
+<aside class="an" data-an aria-label="Admin menu">
+  <nav aria-label="Admin sections">
+    <p class="eyebrow an-head">Admin</p>
+    <ul class="an-list">
+      {sections.map((l) => (
+        <li data-perm={l.perm} hidden>
+          <a href={url(l.href)} aria-current={current(l.href) ? 'page' : undefined}>{l.label}</a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+
+  <div data-an-create hidden>
+    <p class="eyebrow an-head">Create</p>
+    <ul class="an-list an-create">
+      {create.map((l) => (
+        <li data-perm={l.perm} hidden>
+          <a href={url(l.href)}>{l.label}</a>
+        </li>
+      ))}
+    </ul>
+  </div>
+</aside>
+
+<style is:global>
+  .admin-frame {
+    display: grid;
+    grid-template-columns: 15rem minmax(0, 1fr);
+    align-items: start;
+  }
+  .admin-frame.no-nav {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-frame.no-nav .an {
+    display: none;
+  }
+  .admin-content {
+    min-width: 0;
+  }
+
+  .an {
+    position: sticky;
+    top: var(--header-h);
+    height: calc(100dvh - var(--header-h));
+    padding: var(--space-3) var(--space-2) var(--space-3) var(--gutter);
+    overflow-y: auto;
+    border-right: 1px solid var(--color-line);
+  }
+  .an-head {
+    margin: 0 0 var(--space-1);
+  }
+  .an > div {
+    margin-top: var(--space-4);
+  }
+  .an-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.15rem;
+  }
+  .an-list a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 0.8rem;
+    border-left: 2px solid transparent;
+    color: var(--color-muted);
+    font-size: 0.85rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    transition: color var(--duration) var(--ease), background var(--duration) var(--ease);
+  }
+  .an-list a:hover {
+    color: var(--color-text);
+    background: var(--color-surface);
+  }
+  .an-list a[aria-current='page'] {
+    color: var(--color-text);
+    border-left-color: var(--color-text);
+    font-weight: 600;
+  }
+  .an-create a {
+    border: 1px solid var(--color-line);
+    border-left-width: 1px;
+  }
+  .an-create a:hover {
+    border-color: var(--color-text);
+  }
+
+  /* Phones: the menu becomes a strip under the header that scrolls sideways */
+  @media (max-width: 760px) {
+    .admin-frame {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .an {
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      height: auto;
+      padding: 0.4rem var(--gutter);
+      overflow-x: auto;
+      border-right: 0;
+      border-bottom: 1px solid var(--color-line);
+      background: var(--color-bg);
+      scrollbar-width: none;
+    }
+    .an::-webkit-scrollbar {
+      display: none;
+    }
+    .an > nav,
+    .an > div {
+      flex: none;
+      margin: 0;
+    }
+    .an-head {
+      display: none;
+    }
+    .an-list {
+      display: flex;
+      gap: 0.25rem;
+    }
+    .an-list a {
+      border-left: 0;
+      border-bottom: 2px solid transparent;
+      white-space: nowrap;
+    }
+    .an-list a[aria-current='page'] {
+      border-bottom-color: var(--color-text);
+    }
+    .an-create a {
+      border: 1px solid var(--color-line);
+    }
+  }
+</style>
+
+<script>
+  import { authAvailable } from '../lib/auth';
+  import { getMyAccess, can } from '../lib/access';
+
+  const nav = document.querySelector<HTMLElement>('[data-an]');
+
+  if (nav) {
+    const frame = nav.closest('.admin-frame');
+
+    (async () => {
+      const access = authAvailable ? await getMyAccess().catch(() => null) : null;
+
+      // Members, signed-out visitors and anyone unreadable get no menu (the pages show their own message).
+      if (!access || access.role === 'user') {
+        frame?.classList.add('no-nav');
+        return;
+      }
+
+      nav.querySelectorAll<HTMLElement>('[data-perm]').forEach((li) => {
+        const perm = li.dataset.perm ?? '';
+        li.hidden = !!perm && !can(access, perm);
+      });
+
+      // Hide the whole "Create" block when none of its links are allowed.
+      const createBox = nav.querySelector<HTMLElement>('[data-an-create]');
+      if (createBox) createBox.hidden = !createBox.querySelector('li:not([hidden])');
+    })();
+  }
+</script>

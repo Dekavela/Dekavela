@@ -64,6 +64,7 @@ import { url } from '../../../lib/url';
     type ProductSummary,
   } from '../../../lib/admin-products';
   import { url } from '../../../lib/url';
+  import { statusLabel } from '../../../lib/review';
 
   const $ = (id: string) => document.getElementById(id) as HTMLElement;
   const PAGE_SIZE = 20;
@@ -115,7 +116,7 @@ import { url } from '../../../lib/url';
 
     const pill = document.createElement('span');
     pill.className = 'pill' + (p.status === 'published' ? ' live' : '');
-    pill.textContent = p.status === 'published' ? 'Published' : 'Draft';
+    pill.textContent = statusLabel(p.status);
 
     li.append(main, pill);
     return li;

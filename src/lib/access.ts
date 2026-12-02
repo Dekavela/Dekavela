@@ -38,6 +38,7 @@ const PERMISSION_LABELS: Record<string, string> = {
   'site.publish': 'Publish the website',
   'audit.view': 'View activity log',
   'notifications.all': 'See all likes',
+  'media.manage': 'Manage media library',
 };
 
 /** Friendly name for a permission. Unknown ones become "Some thing" from "some.thing". */
@@ -56,7 +57,7 @@ export interface Access {
 export const can = (access: Access | null, permission: string) =>
   !!access && access.permissions.includes(permission);
 
-export async function getMyAccess(): Promise<Access | null> {
+async function loadAccess(): Promise<Access | null> {
   if (!supabase) return null;
   const session = await getSession();
   if (!session) return null;
@@ -67,6 +68,16 @@ export async function getMyAccess(): Promise<Access | null> {
     role: data.role as Role,
     permissions: (data.permissions ?? []) as string[],
   };
+}
+
+// The page and the admin menu both ask at the same moment. They share one answer for a few seconds.
+let accessCache: { at: number; promise: Promise<Access | null> } | null = null;
+
+export function getMyAccess(): Promise<Access | null> {
+  if (accessCache && Date.now() - accessCache.at < 5000) return accessCache.promise;
+  const promise = loadAccess();
+  accessCache = { at: Date.now(), promise };
+  return promise;
 }
 
 export interface AdminUser {

@@ -1,0 +1,289 @@
+---
+// src/pages/admin/media/index.astro
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import PageHeader from '../../../components/PageHeader.astro';
+---
+
+<BaseLayout title="Media — Dekavela" noindex>
+  <PageHeader
+    eyebrow="Admin"
+    title="Media library"
+    lead="Every uploaded image, and what still uses it. Files that nothing uses can be deleted."
+  />
+
+  <section class="section container">
+    <p id="loading" class="form-msg">Checking your access…</p>
+    <div id="denied" class="empty" hidden>You do not have access to this area.</div>
+
+    <div id="panel" hidden>
+      <nav class="filter-chips filter-chips--wrap" id="filter-chips" aria-label="Filter files">
+        <a href="#" data-filter="all" aria-current="page">All files</a>
+        <a href="#" data-filter="unused">Unused</a>
+      </nav>
+
+      <div class="btn-row">
+        <button id="sel-unused" class="btn btn--ghost" type="button">Select deletable on this page</button>
+        <button id="del" class="btn btn--danger" type="button" disabled>Delete selected</button>
+      </div>
+      <p class="hint-text">
+        Only files that nothing uses and that are more than an hour old can be deleted. The wait protects images that
+        someone is uploading right now.
+      </p>
+
+      <p id="status" class="form-msg" role="status" aria-live="polite"></p>
+      <ul id="grid" class="media-grid"></ul>
+      <p><button id="more" class="btn btn--ghost" type="button" hidden>Load more</button></p>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  #filter-chips {
+    margin-top: var(--space-2);
+  }
+  #more {
+    margin-top: var(--space-4);
+  }
+</style>
+
+<!-- is:global because the cards are created by JavaScript. -->
+<style is:global>
+  .media-grid {
+    list-style: none;
+    margin: var(--space-2) 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+    gap: var(--space-3) var(--space-2);
+  }
+  .media-card {
+    display: grid;
+    gap: 0.4rem;
+    align-content: start;
+    min-width: 0;
+  }
+  .m-frame {
+    position: relative;
+    aspect-ratio: 1;
+    overflow: hidden;
+    background: var(--color-line);
+  }
+  .m-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .m-frame .sel {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    cursor: pointer;
+  }
+  .m-frame .sel input {
+    width: 1.2rem;
+    height: 1.2rem;
+    accent-color: var(--color-text);
+  }
+  .m-name {
+    font-size: 0.8rem;
+    overflow-wrap: anywhere;
+  }
+  .m-meta {
+    font-size: 0.75rem;
+    color: var(--color-muted);
+  }
+  .m-use {
+    font-size: 0.75rem;
+    color: var(--color-muted);
+    overflow-wrap: anywhere;
+  }
+  .m-use.unused {
+    color: var(--color-alert);
+  }
+</style>
+
+<script>
+  import { authAvailable, getSession } from '../../../lib/auth';
+  import { getMyAccess, can } from '../../../lib/access';
+  import { listMedia, publicUrl, deleteFiles, sizeText, mediaError, type MediaFile } from '../../../lib/admin-media';
+  import { url } from '../../../lib/url';
+
+  const $ = (id: string) => document.getElementById(id) as HTMLElement;
+  const PAGE_SIZE = 24;
+  const WAIT_MS = 60 * 60 * 1000;   // only files older than one hour may be deleted
+
+  let filter: 'all' | 'unused' = 'all';
+  let offset = 0;
+  let total = 0;
+  let ticket = 0;
+  let busy = false;
+  let flash = '';
+  let pageRows: MediaFile[] = [];
+  const selected = new Set<string>();
+
+  const grid = $('grid');
+  const statusEl = $('status');
+  const moreBtn = $('more') as HTMLButtonElement;
+  const delBtn = $('del') as HTMLButtonElement;
+
+  const deletable = (f: MediaFile) => !f.used_in && Date.now() - Date.parse(f.created_at) > WAIT_MS;
+
+  const day = (iso: string) =>
+    new Date(iso).toLocaleDateString('en-GB', {
+      day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta',
+    });
+
+  function syncDelete() {
+    delBtn.disabled = busy || selected.size === 0;
+    delBtn.textContent = selected.size > 0 ? `Delete ${selected.size} selected` : 'Delete selected';
+  }
+
+  function makeCard(f: MediaFile): HTMLLIElement {
+    const li = document.createElement('li');
+    li.className = 'media-card';
+
+    const frame = document.createElement('div');
+    frame.className = 'm-frame';
+    if (f.mime?.startsWith('image/')) {
+      const img = document.createElement('img');
+      img.src = publicUrl(f.name);
+      img.alt = '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      frame.append(img);
+    }
+
+    if (deletable(f)) {
+      const label = document.createElement('label');
+      label.className = 'sel';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = selected.has(f.name);
+      cb.setAttribute('aria-label', `Select ${f.name}`);
+      cb.addEventListener('change', () => {
+        if (cb.checked) selected.add(f.name);
+        else selected.delete(f.name);
+        syncDelete();
+      });
+      label.append(cb);
+      frame.append(label);
+    }
+
+    // Everything below uses textContent, never innerHTML, because titles come from users.
+    const parts = f.name.split('/');
+    const name = document.createElement('span');
+    name.className = 'm-name';
+    name.textContent = `${parts[0]} · ${parts[parts.length - 1]}`;
+    const meta = document.createElement('span');
+    meta.className = 'm-meta';
+    meta.textContent = `${sizeText(f.size)} · ${day(f.created_at)}`;
+    const use = document.createElement('span');
+    use.className = 'm-use' + (f.used_in ? '' : ' unused');
+    use.textContent = f.used_in
+      ? `Used in ${f.used_in}`
+      : deletable(f) ? 'Unused' : 'Unused (new, kept for now)';
+
+    li.append(frame, name, meta, use);
+    return li;
+  }
+
+  async function load(reset: boolean) {
+    const run = ++ticket;
+    if (reset) {
+      offset = 0;
+      pageRows = [];
+      grid.replaceChildren();
+    }
+    statusEl.textContent = 'Loading…';
+    moreBtn.hidden = true;
+
+    try {
+      const { rows, total: count } = await listMedia(filter, offset, PAGE_SIZE);
+      if (run !== ticket) return;
+      pageRows.push(...rows);
+      grid.append(...rows.map(makeCard));
+      offset += rows.length;
+      total = count;
+      const base = `${total} ${total === 1 ? 'file' : 'files'}${filter === 'unused' ? ' not used by anything' : ''}.`;
+      statusEl.textContent = flash ? `${flash} ${base}` : base;
+      flash = '';
+      moreBtn.hidden = offset >= total;
+      syncDelete();
+    } catch (err) {
+      if (run !== ticket) return;
+      statusEl.textContent = mediaError(err);
+    }
+  }
+
+  async function main() {
+    const loading = $('loading');
+
+    if (!authAvailable) {
+      loading.hidden = true;
+      $('denied').hidden = false;
+      return;
+    }
+    if (!(await getSession())) {
+      location.replace(url('login/'));
+      return;
+    }
+
+    const access = await getMyAccess();
+    loading.hidden = true;
+    if (!access || !can(access, 'media.manage')) {
+      $('denied').hidden = false;
+      return;
+    }
+    $('panel').hidden = false;
+
+    const chips = Array.from($('filter-chips').querySelectorAll<HTMLAnchorElement>('a'));
+    chips.forEach((chip) =>
+      chip.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        filter = (chip.dataset.filter ?? 'all') as typeof filter;
+        chips.forEach((c) => c.removeAttribute('aria-current'));
+        chip.setAttribute('aria-current', 'page');
+        selected.clear();
+        syncDelete();
+        load(true);
+      })
+    );
+
+    $('sel-unused').addEventListener('click', () => {
+      pageRows.filter(deletable).forEach((f) => selected.add(f.name));
+      grid.querySelectorAll<HTMLInputElement>('.sel input').forEach((c) => (c.checked = true));
+      syncDelete();
+    });
+
+    delBtn.addEventListener('click', async () => {
+      if (busy || selected.size === 0) return;
+      const names = Array.from(selected);
+      if (!confirm(`Delete ${names.length} ${names.length === 1 ? 'file' : 'files'} permanently? This cannot be undone.`)) return;
+
+      busy = true;
+      syncDelete();
+      statusEl.textContent = 'Deleting…';
+      try {
+        const removed = await deleteFiles(names);
+        flash = `Deleted ${removed} ${removed === 1 ? 'file' : 'files'}.`;
+        selected.clear();
+        busy = false;
+        await load(true);
+        return;
+      } catch (err) {
+        statusEl.textContent = mediaError(err);
+      }
+      busy = false;
+      syncDelete();
+    });
+
+    moreBtn.addEventListener('click', () => load(false));
+    load(true);
+  }
+
+  main();
+</script>

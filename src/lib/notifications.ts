@@ -1,19 +1,38 @@
 // src/lib/notifications.ts
 // Loads the notification list and remembers what has been seen.
-// The database decides which likes a person may see. This file only displays them.
+// The database decides which likes, registrations and review notices a person may see.
+// This file only displays them.
 import { url } from './url';
+
+export interface Actor {
+  name: string | null;    // null = a visitor who was not signed in
+  avatar: string | null;
+}
+
+export type NotifKind = 'update' | 'post' | 'event' | 'like' | 'signup' | 'review' | 'autopub';
 
 export interface NotifItem {
   id: string;
-  kind: 'update' | 'like';
-  at: string;        // ISO time
+  kind: NotifKind;
+  at: string;             // ISO time
   title: string;
   text: string;
-  href?: string;     // path inside the site
+  href?: string;          // path inside the site
   image?: string;
+  actors?: Actor[];       // likes, sign-ups, reviews: up to 10 people
+  total?: number;         // likes: how many in total
+  sub?: string;           // review notices: 'post', 'event' or 'product'
+  pending?: boolean;      // review notices: still waiting for a decision
 }
 
-const CACHE_KEY = 'dekavela:notif-cache';
+export interface Loaded {
+  userId: string | null;
+  staff: boolean;         // Editor or above (decides whether the Likes tab shows)
+  admin: boolean;         // Admin or Owner (decides whether the Admin tab shows)
+  items: NotifItem[];
+}
+
+const CACHE_KEY = 'dekavela:notif-cache-3';
 const TTL = 90_000; // a loaded list is reused for 90 seconds
 
 function hasStoredSession() {
@@ -32,6 +51,20 @@ export async function currentUserId(): Promise<string | null> {
     return (await getSession())?.user.id ?? null;
   } catch {
     return null;
+  }
+}
+
+/** Only decides which tabs to SHOW. The database decides what is actually returned. */
+async function accessFlags(): Promise<{ staff: boolean; admin: boolean }> {
+  try {
+    const { getMyAccess } = await import('./access');
+    const a = await getMyAccess();
+    return {
+      staff: !!a && a.role !== 'user',
+      admin: !!a && a.permissions.includes('notifications.all'),
+    };
+  } catch {
+    return { staff: false, admin: false };
   }
 }
 
@@ -63,75 +96,129 @@ export function setSeen(userId: string | null, items: NotifItem[]) {
 }
 
 // ----- Loading -----
-async function fetchUpdates(): Promise<NotifItem[]> {
+interface PublicRow {
+  id: string;
+  kind: 'update' | 'post' | 'event';
+  at: string;
+  title: string;
+  text: string;
+  href?: string;
+  image?: string;
+}
+
+async function fetchPublic(): Promise<NotifItem[]> {
   try {
     const res = await fetch(url('updates.json'), { cache: 'no-cache' });
     if (!res.ok) return [];
-    const rows = (await res.json()) as { id: string; at: string; message: string }[];
-    return rows.map((r) => ({
-      id: `u:${r.id}`,
-      kind: 'update' as const,
-      at: r.at,
-      title: 'Website updated',
-      text: r.message,
-    }));
+    return (await res.json()) as PublicRow[];
   } catch {
     return [];
   }
 }
 
-interface LikeRow {
-  at: string;
-  post_slug: string;
-  post_title: string;
-  thumb_url: string | null;
-  actor_name: string | null;
+interface ServerRow {
+  n_kind: 'like' | 'signup' | 'review' | 'autopub';
+  n_at: string;
+  n_slug: string | null;
+  n_title: string | null;
+  n_thumb: string | null;
+  n_total: number | string;
+  n_actors: Actor[] | null;
+  n_pending: boolean | null;
 }
 
-async function fetchLikes(): Promise<NotifItem[]> {
+async function fetchPrivate(): Promise<NotifItem[]> {
   try {
     const { supabase } = await import('./supabase/client');
     if (!supabase) return [];
     const { data, error } = await supabase.rpc('my_notifications', { p_limit: 40 });
     if (error || !data) return [];
-    return (data as LikeRow[]).map((r) => ({
-      id: `l:${r.post_slug}:${r.at}`,
-      kind: 'like' as const,
-      at: r.at,
-      title: r.actor_name ?? 'Someone',
-      text: `liked “${r.post_title}”`,
-      href: `gallery/${r.post_slug}/`,
-      image: r.thumb_url ?? undefined,
-    }));
+
+    return (data as ServerRow[]).map((r): NotifItem => {
+      const actors = r.n_actors ?? [];
+
+      if (r.n_kind === 'signup') {
+        return {
+          id: `s:${r.n_at}`,
+          kind: 'signup',
+          at: r.n_at,
+          title: actors[0]?.name ?? 'Someone',
+          text: 'registered',
+          href: 'admin/users/',
+          actors,
+          total: 1,
+        };
+      }
+
+      if (r.n_kind === 'review' || r.n_kind === 'autopub') {
+        return {
+          id: `${r.n_kind}:${r.n_at}:${r.n_title}`,
+          kind: r.n_kind,
+          at: r.n_at,
+          title: r.n_title ?? '',
+          text: '',
+          href: 'admin/review/',
+          image: r.n_thumb ?? undefined,
+          actors,
+          sub: r.n_slug ?? undefined,
+          pending: !!r.n_pending,
+        };
+      }
+
+      return {
+        id: `l:${r.n_slug}`,           // stable per post, so an opened group stays open after a refresh
+        kind: 'like',
+        at: r.n_at,
+        title: r.n_title ?? '',
+        text: '',
+        href: `gallery/${r.n_slug}/`,
+        image: r.n_thumb ?? undefined,
+        actors,
+        total: Number(r.n_total),
+      };
+    });
   } catch {
     return [];
   }
 }
 
-export async function loadNotifications(force = false): Promise<{ userId: string | null; items: NotifItem[] }> {
+export async function loadNotifications(force = false): Promise<Loaded> {
   const userId = await currentUserId();
 
   if (!force) {
     try {
       const c = JSON.parse(sessionStorage.getItem(CACHE_KEY) || 'null');
-      if (c && c.u === userId && Date.now() - c.t < TTL) return { userId, items: c.items as NotifItem[] };
+      if (c && c.u === userId && Date.now() - c.t < TTL) {
+        return { userId, staff: !!c.staff, admin: !!c.admin, items: c.items as NotifItem[] };
+      }
     } catch {
       /* ignore */
     }
   }
 
-  const [updates, likes] = await Promise.all([fetchUpdates(), userId ? fetchLikes() : Promise.resolve([])]);
-  const items = [...updates, ...likes]
+  const [pub, priv, flags] = await Promise.all([
+    fetchPublic(),
+    userId ? fetchPrivate() : Promise.resolve([] as NotifItem[]),
+    userId ? accessFlags() : Promise.resolve({ staff: false, admin: false }),
+  ]);
+  const items = [...pub, ...priv]
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
-    .slice(0, 60);
+    .slice(0, 80);
 
   try {
-    sessionStorage.setItem(CACHE_KEY, JSON.stringify({ u: userId, t: Date.now(), items }));
+    sessionStorage.setItem(
+      CACHE_KEY,
+      JSON.stringify({ u: userId, t: Date.now(), items, staff: flags.staff, admin: flags.admin })
+    );
   } catch {
     /* ignore */
   }
-  return { userId, items };
+  return { userId, staff: flags.staff, admin: flags.admin, items };
 }
+
+/** Changes whenever something in the list changes (used to decide whether to redraw). */
+export const signature = (items: NotifItem[]) =>
+  items.map((i) => `${i.id}@${i.at}#${i.total ?? ''}${i.pending ? 'p' : ''}`).join('|');
 
 export function timeAgo(iso: string): string {
   const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));

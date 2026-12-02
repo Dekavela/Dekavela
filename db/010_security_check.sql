@@ -21,7 +21,7 @@ select 'anon can execute', p.oid::regprocedure::text
 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'public' and p.prokind = 'f'
   and has_function_privilege('anon', p.oid, 'execute')
-  and p.proname not in ('has_permission', 'get_like_state', 'toggle_like')
+  and p.proname not in ('has_permission', 'get_like_state', 'toggle_like', 'content_stamp')
 
 union all
 -- 4. Anything signed-out visitors may do to tables besides reading

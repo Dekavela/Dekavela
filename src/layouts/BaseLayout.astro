@@ -12,6 +12,7 @@ import SideRail from '../components/SideRail.astro';
 import ScrollDots from '../components/ScrollDots.astro';
 import BottomBar from '../components/BottomBar.astro';
 import NotificationPanel from '../components/NotificationPanel.astro';
+import AdminNav from '../components/AdminNav.astro';
 
 interface Props {
   title?: string;
@@ -29,6 +30,7 @@ const {
   lang = 'en',
 } = Astro.props;
 
+const isAdmin = Astro.url.pathname.startsWith(url('admin/'));
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const ogImage = image ? new URL(url(image), Astro.site).href : undefined;
 const sitemap = new URL(url('sitemap.xml'), Astro.site).href;
@@ -101,7 +103,14 @@ const csp = [
     <ScrollDots />
     <BottomBar />
     <main id="main">
-      <slot />
+      {isAdmin ? (
+        <div class="admin-frame">
+          <AdminNav />
+          <div class="admin-content"><slot /></div>
+        </div>
+      ) : (
+        <slot />
+      )}
     </main>
     <Footer />
         <script is:inline>

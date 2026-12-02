@@ -1,0 +1,387 @@
+---
+// src/pages/admin/content/index.astro
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import PageHeader from '../../../components/PageHeader.astro';
+---
+
+<BaseLayout title="All content — Dekavela" noindex>
+  <PageHeader
+    eyebrow="Admin"
+    title="All content"
+    lead="Posts, events and products in one list. Tick several to act on them together."
+  />
+
+  <section class="section container">
+    <p id="loading" class="form-msg">Checking your access…</p>
+    <div id="denied" class="empty" hidden>You do not have access to this area.</div>
+
+    <div id="panel" hidden>
+      <nav class="filter-chips filter-chips--wrap" id="kind-chips" aria-label="Filter by type">
+        <a href="#" data-kind="" aria-current="page">All</a>
+        <a href="#" data-kind="post">Posts</a>
+        <a href="#" data-kind="event">Events</a>
+        <a href="#" data-kind="product">Products</a>
+      </nav>
+
+      <nav class="filter-chips filter-chips--wrap" id="status-chips" aria-label="Filter by status">
+        <a href="#" data-status="" aria-current="page">Any status</a>
+        <a href="#" data-status="draft">Drafts</a>
+        <a href="#" data-status="pending">In review</a>
+        <a href="#" data-status="scheduled">Scheduled</a>
+        <a href="#" data-status="published">Published</a>
+      </nav>
+
+      <label class="check">
+        <input id="mine" type="checkbox" />
+        <span>Only my work</span>
+      </label>
+
+      <form id="search-form" role="search" class="user-search">
+        <label class="sr-only" for="q">Search by title</label>
+        <input id="q" class="search-input" type="search" placeholder="Search by title…" autocomplete="off" />
+      </form>
+
+      <p id="status" class="form-msg" role="status" aria-live="polite"></p>
+
+      <label class="check">
+        <input id="sel-all" type="checkbox" />
+        <span>Select all on this page</span>
+      </label>
+
+      <ul id="rows" class="admin-list"></ul>
+      <p><button id="more" class="btn btn--ghost" type="button" hidden>Load more</button></p>
+
+      <!-- Appears when something is ticked -->
+      <div id="bulk" class="bulk" hidden>
+        <p id="bulk-count" class="bulk-count" aria-live="polite"></p>
+        <div class="btn-row">
+          <button class="btn btn--ghost" type="button" data-action="submit">Submit for review</button>
+          <button class="btn" type="button" data-action="publish">Publish</button>
+          <button class="btn btn--ghost" type="button" data-action="draft">Move to draft</button>
+          <button class="btn btn--danger" type="button" data-action="delete">Delete</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  #kind-chips {
+    margin-bottom: var(--space-1);
+  }
+  #status-chips {
+    margin-bottom: var(--space-2);
+  }
+  #more {
+    margin-top: var(--space-4);
+  }
+  .bulk {
+    position: sticky;
+    bottom: var(--space-2);
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-text);
+    background: var(--color-bg);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  }
+  .bulk-count {
+    font-family: var(--font-display);
+    font-size: 1.3rem;
+  }
+  .bulk .btn {
+    padding: 0.7rem 1.1rem;
+  }
+  @media (max-width: 760px) {
+    .bulk {
+      bottom: calc(84px + env(safe-area-inset-bottom, 0px));   /* above the mobile bottom bar */
+    }
+  }
+</style>
+
+<!-- is:global because the rows are created by JavaScript. -->
+<style is:global>
+  .content-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .content-row .sel {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    cursor: pointer;
+  }
+  .content-row .sel input {
+    width: 1.2rem;
+    height: 1.2rem;
+    accent-color: var(--color-text);
+  }
+  .content-row .pills {
+    flex-wrap: nowrap;
+  }
+</style>
+
+<script>
+  import { authAvailable, getSession } from '../../../lib/auth';
+  import { getMyAccess, can, type Access } from '../../../lib/access';
+  import { listContent, bulkApply, permName, type ContentRow, type BulkAction } from '../../../lib/admin-content';
+  import { editPath, kindLabel, type Kind } from '../../../lib/admin-review';
+  import { contentError } from '../../../lib/admin-posts';
+  import { statusLabel, type Status } from '../../../lib/review';
+  import { url } from '../../../lib/url';
+
+  const $ = (id: string) => document.getElementById(id) as HTMLElement;
+  const PAGE_SIZE = 20;
+  const KINDS: Kind[] = ['post', 'event', 'product'];
+
+  let access: Access;
+  let kind: '' | Kind = '';
+  let status: '' | Status = '';
+  let onlyMine = false;
+  let search = '';
+  let offset = 0;
+  let total = 0;
+  let ticket = 0;
+  let busy = false;
+  let flash = '';
+  let pageRows: ContentRow[] = [];
+  const selected = new Map<string, ContentRow>();
+
+  const list = $('rows');
+  const statusEl = $('status');
+  const moreBtn = $('more') as HTMLButtonElement;
+  const selAll = $('sel-all') as HTMLInputElement;
+  const bulk = $('bulk');
+  const bulkCount = $('bulk-count');
+
+  const keyOf = (r: ContentRow) => `${r.kind}:${r.id}`;
+
+  const day = (iso: string) =>
+    new Date(iso).toLocaleDateString('en-GB', {
+      day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta',
+    });
+
+  // What the interface allows. The database enforces the same rules again.
+  function allowed(action: BulkAction, items: ContentRow[]): boolean {
+    return items.every((i) => {
+      if (action === 'submit') return true;
+      if (action === 'publish') return can(access, permName(i.kind, 'publish'));
+      if (action === 'draft') {
+        return i.status === 'draft' || i.status === 'pending' || can(access, permName(i.kind, 'publish'));
+      }
+      return can(access, permName(i.kind, 'delete'));
+    });
+  }
+
+  function syncBar() {
+    const n = selected.size;
+    bulk.hidden = n === 0;
+    bulkCount.textContent = `${n} selected`;
+    selAll.checked = pageRows.length > 0 && pageRows.every((r) => selected.has(keyOf(r)));
+  }
+
+  function makeRow(r: ContentRow): HTMLLIElement {
+    const li = document.createElement('li');
+    li.className = 'admin-row content-row';
+
+    const label = document.createElement('label');
+    label.className = 'sel';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = selected.has(keyOf(r));
+    cb.setAttribute('aria-label', `Select ${r.title}`);
+    cb.addEventListener('change', () => {
+      if (cb.checked) selected.set(keyOf(r), r);
+      else selected.delete(keyOf(r));
+      syncBar();
+    });
+    label.append(cb);
+
+    // Everything below uses textContent, never innerHTML, because titles come from users.
+    const main = document.createElement('div');
+    const a = document.createElement('a');
+    a.className = 'title';
+    a.href = `${url(editPath(r.kind))}?id=${encodeURIComponent(r.id)}`;
+    a.textContent = r.title;
+    const sub = document.createElement('span');
+    sub.className = 'sub';
+    sub.textContent = `${kindLabel(r.kind)} · updated ${day(r.updated_at)}`;
+    main.append(a, sub);
+
+    const pill = document.createElement('span');
+    pill.className = 'pill' + (r.status === 'published' ? ' live' : '');
+    pill.textContent = statusLabel(r.status);
+
+    li.append(label, main, pill);
+    return li;
+  }
+
+  async function load(reset: boolean) {
+    const run = ++ticket;
+    if (reset) {
+      offset = 0;
+      pageRows = [];
+      list.replaceChildren();
+    }
+    statusEl.textContent = 'Loading…';
+    moreBtn.hidden = true;
+
+    try {
+      const { rows, total: count } = await listContent({
+        kind, status, mine: onlyMine, search, offset, limit: PAGE_SIZE,
+      });
+      if (run !== ticket) return;
+      pageRows.push(...rows);
+      list.append(...rows.map(makeRow));
+      offset += rows.length;
+      total = count;
+      const base = `${total} ${total === 1 ? 'item' : 'items'}${search ? ` matching “${search}”` : ''}.`;
+      statusEl.textContent = flash ? `${flash} ${base}` : base;
+      flash = '';
+      moreBtn.hidden = offset >= total;
+      syncBar();
+    } catch (err) {
+      if (run !== ticket) return;
+      statusEl.textContent = contentError(err);
+    }
+  }
+
+  function reload() {
+    selected.clear();
+    syncBar();
+    load(true);
+  }
+
+  function chips(id: string, key: 'kind' | 'status', set: (v: string) => void) {
+    const links = Array.from($(id).querySelectorAll<HTMLAnchorElement>('a'));
+    links.forEach((l) =>
+      l.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        set(l.dataset[key] ?? '');
+        links.forEach((x) => x.removeAttribute('aria-current'));
+        l.setAttribute('aria-current', 'page');
+        reload();
+      })
+    );
+  }
+
+  const ACTION_DONE: Record<BulkAction, string> = {
+    submit: 'sent for review',
+    publish: 'published',
+    draft: 'moved to draft',
+    delete: 'deleted',
+  };
+
+  async function runAction(action: BulkAction) {
+    if (busy || selected.size === 0) return;
+    const items = Array.from(selected.values());
+
+    if (!allowed(action, items)) {
+      statusEl.textContent = 'You do not have permission to do that for some of the selected items.';
+      return;
+    }
+    if (
+      action === 'delete' &&
+      !confirm(
+        `Delete ${items.length} ${items.length === 1 ? 'item' : 'items'}? Likes are removed too. ` +
+        'Image files stay in storage until you clean up the media library. This cannot be undone.'
+      )
+    ) {
+      return;
+    }
+
+    busy = true;
+    bulk.querySelectorAll('button').forEach((b) => (b.disabled = true));
+    statusEl.textContent = 'Working…';
+    try {
+      const res = await bulkApply(action, items);
+      flash =
+        `${res.done} ${ACTION_DONE[action]}` +
+        (res.skipped > 0 ? `, ${res.skipped} skipped (already in that state)` : '') +
+        '.';
+      selected.clear();
+      busy = false;
+      bulk.querySelectorAll('button').forEach((b) => (b.disabled = false));
+      await load(true);
+      return;
+    } catch (err) {
+      statusEl.textContent = contentError(err);
+    }
+    busy = false;
+    bulk.querySelectorAll('button').forEach((b) => (b.disabled = false));
+  }
+
+  async function main() {
+    const loading = $('loading');
+
+    if (!authAvailable) {
+      loading.hidden = true;
+      $('denied').hidden = false;
+      return;
+    }
+    if (!(await getSession())) {
+      location.replace(url('login/'));
+      return;
+    }
+
+    const mineAccess = await getMyAccess();
+    loading.hidden = true;
+    if (!mineAccess || mineAccess.role === 'user') {
+      $('denied').hidden = false;
+      return;
+    }
+    access = mineAccess;
+    $('panel').hidden = false;
+
+    // Hide actions this person can never use.
+    const anyPublish = KINDS.some((k) => can(access, permName(k, 'publish')));
+    const anyDelete = KINDS.some((k) => can(access, permName(k, 'delete')));
+    bulk.querySelector<HTMLElement>('[data-action="publish"]')!.hidden = !anyPublish;
+    bulk.querySelector<HTMLElement>('[data-action="delete"]')!.hidden = !anyDelete;
+
+    chips('kind-chips', 'kind', (v) => (kind = v as typeof kind));
+    chips('status-chips', 'status', (v) => (status = v as typeof status));
+
+    ($('mine') as HTMLInputElement).addEventListener('change', (ev) => {
+      onlyMine = (ev.target as HTMLInputElement).checked;
+      reload();
+    });
+
+    const input = $('q') as HTMLInputElement;
+    let timer: number | undefined;
+    input.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        search = input.value.trim();
+        reload();
+      }, 250);
+    });
+    ($('search-form') as HTMLFormElement).addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      input.blur();
+    });
+
+    selAll.addEventListener('change', () => {
+      pageRows.forEach((r) => {
+        if (selAll.checked) selected.set(keyOf(r), r);
+        else selected.delete(keyOf(r));
+      });
+      list.querySelectorAll<HTMLInputElement>('.sel input').forEach((c) => (c.checked = selAll.checked));
+      syncBar();
+    });
+
+    bulk.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((b) =>
+      b.addEventListener('click', () => runAction(b.dataset.action as BulkAction))
+    );
+
+    moreBtn.addEventListener('click', () => load(false));
+    load(true);
+  }
+
+  main();
+</script>

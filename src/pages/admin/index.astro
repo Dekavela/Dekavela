@@ -23,6 +23,12 @@ import { url } from '../../lib/url';
         <div><dt>Permissions</dt><dd id="perm-count"></dd></div>
       </dl>
 
+      <section class="attention" id="attention" aria-labelledby="att-title" hidden>
+        <h2 id="att-title">Needs attention</h2>
+        <ul class="att-list" id="att-list"></ul>
+        <p class="hint-text" id="att-empty" hidden>Nothing needs attention right now.</p>
+      </section>
+
       <div id="publish" class="publish-box" hidden>
         <div>
           <p class="eyebrow">Website</p>
@@ -38,39 +44,6 @@ import { url } from '../../lib/url';
           <p id="deploy-status" class="hint-text" aria-live="polite"></p>
         </div>
       </div>
-
-      <ul class="sections">
-        <li id="sec-posts" hidden>
-          <a href={url('admin/posts/')}>
-            <span class="label">Posts</span>
-            <span class="desc">Create and edit gallery posts</span>
-          </a>
-        </li>
-        <li id="sec-events" hidden>
-          <a href={url('admin/events/')}>
-            <span class="label">Events</span>
-            <span class="desc">Create and manage events</span>
-          </a>
-        </li>
-        <li id="sec-products" hidden>
-          <a href={url('admin/products/')}>
-            <span class="label">Marketplace</span>
-            <span class="desc">Manage products</span>
-          </a>
-        </li>
-        <li id="sec-categories" hidden>
-          <a href={url('admin/categories/')}>
-            <span class="label">Categories</span>
-            <span class="desc">Organize the gallery</span>
-          </a>
-        </li>
-        <li id="sec-users" hidden>
-          <a href={url('admin/users/')}>
-            <span class="label">Users</span>
-            <span class="desc">View accounts and assign roles</span>
-          </a>
-        </li>
-      </ul>
 
       <details class="perm-box">
         <summary>My permissions</summary>
@@ -104,33 +77,6 @@ import { url } from '../../lib/url';
     max-width: 46ch;
   }
 
-  .sections {
-    list-style: none;
-    margin: var(--space-4) 0 0;
-    padding: 0;
-    border-top: 1px solid var(--color-text);
-  }
-  .sections li > a {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-3);
-    padding-block: var(--space-2);
-    border-bottom: 1px solid var(--color-line);
-    transition: padding var(--duration) var(--ease);
-  }
-  .sections li > a:hover {
-    padding-left: var(--space-1);
-  }
-  .label {
-    font-family: var(--font-display);
-    font-size: clamp(1.5rem, 3vw, 2.2rem);
-  }
-  .desc {
-    color: var(--color-muted);
-    text-align: right;
-  }
-
   .perm-box {
     margin-top: var(--space-4);
   }
@@ -148,21 +94,21 @@ import { url } from '../../lib/url';
     color: var(--color-text);
   }
 
+  .attention {
+    margin-top: var(--space-4);
+  }
+  .attention h2 {
+    font-size: 1.8rem;
+  }
+
   @media (max-width: 760px) {
     .publish-box {
       grid-template-columns: 1fr;
     }
-    .sections li > a {
-      flex-direction: column;
-      gap: 0.25rem;
-    }
-    .desc {
-      text-align: left;
-    }
   }
 </style>
 
-<!-- is:global because the statistic cells and permission chips are created by JavaScript. -->
+<!-- is:global because the statistic cells, attention rows and permission chips are created by JavaScript. -->
 <style is:global>
   .overview {
     margin: 0;
@@ -204,6 +150,56 @@ import { url } from '../../lib/url';
     .overview > div { padding: var(--space-2); }
   }
 
+  .att-list {
+    list-style: none;
+    margin: var(--space-2) 0 0;
+    padding: 0;
+    border-top: 1px solid var(--color-text);
+  }
+  .att-list:empty {
+    border-top: 0;
+  }
+  .att-row {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: var(--space-2);
+    padding-block: var(--space-2);
+    border-bottom: 1px solid var(--color-line);
+    color: inherit;
+  }
+  .att-kind {
+    font-size: 0.7rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  .att-row.alert .att-kind {
+    color: var(--color-alert);
+  }
+  .att-title {
+    font-family: var(--font-display);
+    font-size: 1.3rem;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+  .att-when {
+    font-size: 0.85rem;
+    color: var(--color-muted);
+    white-space: nowrap;
+  }
+  @media (hover: hover) {
+    a.att-row:hover .att-title {
+      text-decoration: underline;
+    }
+  }
+  @media (max-width: 760px) {
+    .att-row {
+      grid-template-columns: 1fr;
+      gap: 0.2rem;
+    }
+  }
+
   .perm-list {
     list-style: none;
     margin: var(--space-1) 0 0;
@@ -222,10 +218,18 @@ import { url } from '../../lib/url';
 
 <script>
   import { authAvailable, getSession, showMessage } from '../../lib/auth';
-  import { getMyAccess, can, roleLabel, permissionLabel } from '../../lib/access';
+  import {
+    getMyAccess, can, roleLabel, permissionLabel, listUsers, type Access,
+  } from '../../lib/access';
   import { fetchStats, type DashboardStats } from '../../lib/admin-stats';
   import { requestRebuild, fetchLatestRun, publishError, type DeployRun } from '../../lib/admin-site';
+  import { listPosts } from '../../lib/admin-posts';
+  import { listEvents } from '../../lib/admin-events';
+  import { listProducts } from '../../lib/admin-products';
   import { url } from '../../lib/url';
+  import { fetchQueue, editPath } from '../../lib/admin-review';
+  import { listContent } from '../../lib/admin-content';
+  import { untilText, whenText } from '../../lib/review';
 
   const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
@@ -258,7 +262,7 @@ import { url } from '../../lib/url';
     $('overview').append(...items);
   }
 
-  // ----- Publish site -----
+  // ----- Time helper -----
   function ago(iso: string) {
     const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
     if (minutes < 1) return 'just now';
@@ -268,6 +272,161 @@ import { url } from '../../lib/url';
     return `${Math.round(hours / 24)} days ago`;
   }
 
+  // ----- Needs attention -----
+  interface Att {
+    kind: string;
+    title: string;
+    href?: string;
+    at?: string;
+    when?: string;
+    alert?: boolean;
+  }
+
+  function attRow(a: Att): HTMLLIElement {
+    const li = document.createElement('li');
+    const row = document.createElement(a.href ? 'a' : 'div');
+    row.className = 'att-row' + (a.alert ? ' alert' : '');
+    if (a.href && row instanceof HTMLAnchorElement) row.href = a.href;
+
+    const kind = document.createElement('span');
+    kind.className = 'att-kind';
+    kind.textContent = a.kind;
+    const title = document.createElement('span');
+    title.className = 'att-title';
+    title.textContent = a.title;           // textContent, never innerHTML
+    const when = document.createElement('span');
+    when.className = 'att-when';
+    when.textContent = a.when ?? (a.at ? ago(a.at) : '');
+
+    row.append(kind, title, when);
+    li.append(row);
+    return li;
+  }
+
+  async function failedBuild(access: Access): Promise<Att[]> {
+    if (!can(access, 'site.publish')) return [];
+    const run = await fetchLatestRun();
+    if (run && run.status === 'completed' && run.conclusion === 'failure') {
+      return [{
+        kind: 'Website',
+        title: 'The last site rebuild failed. Ask the site owner to check GitHub Actions.',
+        at: run.updatedAt,
+        alert: true,
+      }];
+    }
+    return [];
+  }
+
+  async function newAccounts(access: Access): Promise<Att[]> {
+    if (!can(access, 'users.view')) return [];
+    try {
+      const users = await listUsers('', 0, 20);
+      const weekAgo = Date.now() - 7 * 86_400_000;
+      const n = users.filter((u) => Date.parse(u.created_at) > weekAgo).length;
+      if (n === 0) return [];
+      return [{
+        kind: 'Users',
+        title: `${n >= 20 ? '20+' : n} new ${n === 1 ? 'account' : 'accounts'} this week`,
+        href: url('admin/users/'),
+        at: users[0].created_at,
+      }];
+    } catch {
+      return [];
+    }
+  }
+
+  async function waitingReview(): Promise<Att[]> {
+    try {
+      const queue = await fetchQueue();
+      return queue.slice(0, 5).map((q) => ({
+        kind: 'In review',
+        title: q.title,
+        href: url('admin/review/'),
+        when: q.auto_publish_at ? `Publishes ${untilText(q.auto_publish_at)}` : 'Needs approval',
+        alert: true,
+      }));
+    } catch {
+      return [];
+    }
+  }
+
+  async function scheduledRows(): Promise<Att[]> {
+    try {
+      const { rows } = await listContent({
+        kind: '', status: 'scheduled', mine: false, search: '', offset: 0, limit: 20,
+      });
+      return rows
+        .filter((r) => r.scheduled_at)
+        .sort((a, b) => Date.parse(a.scheduled_at!) - Date.parse(b.scheduled_at!))
+        .slice(0, 5)
+        .map((r) => ({
+          kind: 'Scheduled',
+          title: r.title,
+          href: `${url(editPath(r.kind))}?id=${encodeURIComponent(r.id)}`,
+          when: whenText(r.scheduled_at!),
+        }));
+    } catch {
+      return [];
+    }
+  }
+
+  async function drafts(access: Access): Promise<Att[]> {
+    const q = { status: 'draft' as const, search: '', offset: 0, limit: 5 };
+    const jobs: Promise<Att[]>[] = [];
+
+    if (can(access, 'posts.edit')) {
+      jobs.push(
+        listPosts(q).then((r) => r.rows.map((p) => ({
+          kind: 'Post draft',
+          title: p.title,
+          href: `${url('admin/posts/edit/')}?id=${encodeURIComponent(p.id)}`,
+          when: `Edited ${ago(p.updated_at)}`,
+          at: p.updated_at,
+        }))).catch(() => [])
+      );
+    }
+    if (can(access, 'events.edit')) {
+      jobs.push(
+        listEvents(q).then((r) => r.rows.map((e) => ({
+          kind: 'Event draft',
+          title: e.title,
+          href: `${url('admin/events/edit/')}?id=${encodeURIComponent(e.id)}`,
+          when: `Edited ${ago(e.updated_at)}`,
+          at: e.updated_at,
+        }))).catch(() => [])
+      );
+    }
+    if (can(access, 'products.edit')) {
+      jobs.push(
+        listProducts(q).then((r) => r.rows.map((p) => ({
+          kind: 'Product draft',
+          title: p.name,
+          href: `${url('admin/products/edit/')}?id=${encodeURIComponent(p.id)}`,
+          when: `Edited ${ago(p.updated_at)}`,
+          at: p.updated_at,
+        }))).catch(() => [])
+      );
+    }
+
+    const all = (await Promise.all(jobs)).flat();
+    return all.sort((a, b) => Date.parse(b.at!) - Date.parse(a.at!)).slice(0, 6);
+  }
+
+  async function showAttention(access: Access) {
+    const [build, review, upcoming, accounts, draftRows] = await Promise.all([
+      failedBuild(access),
+      waitingReview(),
+      scheduledRows(),
+      newAccounts(access),
+      drafts(access),
+    ]);
+    const rows = [...build, ...review, ...upcoming, ...accounts, ...draftRows];
+    $('att-list').replaceChildren(...rows.map(attRow));
+    $('att-empty').hidden = rows.length > 0;
+    $('attention').hidden = false;
+  }
+
+  // ----- Publish site -----
   function describe(run: DeployRun): string {
     if (run.status === 'queued') return 'Build queued…';
     if (run.status !== 'completed') return 'Building and deploying…';
@@ -360,11 +519,6 @@ import { url } from '../../lib/url';
         return li;
       })
     );
-    $('sec-posts').hidden = !can(access, 'posts.edit');
-    $('sec-events').hidden = !can(access, 'events.edit');
-    $('sec-products').hidden = !can(access, 'products.edit');
-    $('sec-categories').hidden = !can(access, 'categories.manage');
-    $('sec-users').hidden = !can(access, 'users.view');
     $('panel').hidden = false;
 
     if (can(access, 'site.publish')) {
@@ -372,8 +526,9 @@ import { url } from '../../lib/url';
       setupPublish();
     }
 
-    // Statistics are a bonus: if they fail, the rest of the dashboard still works.
+    // Both are a bonus: if they fail, the rest of the dashboard still works.
     fetchStats().then(showStats).catch(() => {});
+    showAttention(access).catch(() => {});
   }
 
   main();
