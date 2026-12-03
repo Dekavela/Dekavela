@@ -1,0 +1,396 @@
+---
+// src/pages/admin/help/index.astro
+// Help guides for the dashboard, in English and Bahasa Indonesia.
+// The text is in src/data/help.ts. Both languages are in the page; CSS shows the one that matches
+// the site language (the same button as in the sidebar), and a script shows each person only the
+// guides that match their permissions.
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import PageHeader from '../../../components/PageHeader.astro';
+import { helpRoles, helpTopics } from '../../../data/help';
+
+// **text** becomes bold. Everything else stays plain text (never raw HTML).
+const parts = (s: string) => s.split('**').map((t, i) => ({ t, b: i % 2 === 1 }));
+const langs = ['en', 'id'] as const;
+---
+
+<BaseLayout title="Help — Dekavela" noindex>
+  <PageHeader
+    eyebrow="Admin"
+    title="Help"
+    lead="Step-by-step guides for the dashboard. Panduan langkah demi langkah untuk dashboard."
+  />
+
+  <section class="section container help">
+    <p id="loading" class="form-msg">Checking your access…</p>
+    <div id="denied" class="empty" hidden>You do not have access to this area.</div>
+
+    <div id="panel" hidden>
+      <div class="bar">
+        <div class="lang" role="group" aria-label="Language / Bahasa">
+          <button type="button" data-set-lang="en" aria-pressed="false">English</button>
+          <button type="button" data-set-lang="id" aria-pressed="false">Bahasa Indonesia</button>
+        </div>
+
+        <form id="search-form" role="search" class="user-search">
+          <label class="sr-only" for="q">
+            <span lang="en" data-l="en">Search the guides</span>
+            <span lang="id" data-l="id">Cari panduan</span>
+          </label>
+          <input id="q" class="search-input" type="search" autocomplete="off" />
+        </form>
+      </div>
+
+      <p id="status" class="form-msg" role="status" aria-live="polite"></p>
+
+      <!-- Roles -->
+      <h2 class="h2">
+        <span lang="en" data-l="en">What each role can do</span>
+        <span lang="id" data-l="id">Apa yang bisa dilakukan tiap peran</span>
+      </h2>
+      <div class="roles">
+        {helpRoles.map((r) => (
+          <article class="role" data-role={r.key}>
+            <header>
+              <h3>{r.name}</h3>
+              <span class="you" data-you hidden>
+                <span lang="en" data-l="en">You</span>
+                <span lang="id" data-l="id">Anda</span>
+              </span>
+            </header>
+            {langs.map((l) => (
+              <ul lang={l} data-l={l}>
+                {r[l].map((item) => <li>{item}</li>)}
+              </ul>
+            ))}
+          </article>
+        ))}
+      </div>
+
+      <!-- Guides -->
+      <h2 class="h2">
+        <span lang="en" data-l="en">Guides</span>
+        <span lang="id" data-l="id">Panduan</span>
+      </h2>
+      <div class="topics">
+        {helpTopics.map((t) => (
+          <details class="topic" data-topic data-perm={t.perm} hidden>
+            <summary>
+              <span lang="en" data-l="en">{t.en.title}</span>
+              <span lang="id" data-l="id">{t.id.title}</span>
+            </summary>
+            {langs.map((l) => (
+              <div class="body" lang={l} data-l={l}>
+                <p class="sum">{t[l].summary}</p>
+                <ol>
+                  {t[l].steps.map((s) => (
+                    <li>{parts(s).map((p) => (p.b ? <strong>{p.t}</strong> : p.t))}</li>
+                  ))}
+                </ol>
+                {t[l].tips && (
+                  <ul class="tips">
+                    {t[l].tips!.map((s) => (
+                      <li>{parts(s).map((p) => (p.b ? <strong>{p.t}</strong> : p.t))}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </details>
+        ))}
+      </div>
+
+      <p class="hint-text">
+        <span lang="en" data-l="en">The buttons and pages in the dashboard are in English, so their names stay in English in both languages.</span>
+        <span lang="id" data-l="id">Tombol dan halaman di dashboard berbahasa Inggris, jadi namanya tetap dalam bahasa Inggris di kedua bahasa.</span>
+      </p>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  /* Show only the language that matches the site language (see the language button in the sidebar). */
+  :global(html[lang='id']) [data-l='en'],
+  :global(html:not([lang='id'])) [data-l='id'] {
+    display: none;
+  }
+
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+  }
+  .bar .user-search {
+    flex: 1 1 18rem;
+    margin-top: 0;
+  }
+
+  .lang {
+    display: inline-flex;
+  }
+  .lang button {
+    min-height: 44px;
+    padding: 0 1.1rem;
+    border: 1px solid var(--color-line);
+    background: transparent;
+    color: var(--color-muted);
+    font: inherit;
+    font-size: 0.78rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: color var(--duration) var(--ease), border-color var(--duration) var(--ease);
+  }
+  .lang button + button {
+    margin-left: -1px;
+  }
+  .lang button:hover {
+    color: var(--color-text);
+  }
+  .lang button[aria-pressed='true'] {
+    background: var(--color-text);
+    border-color: var(--color-text);
+    color: var(--color-bg);
+  }
+
+  .h2 {
+    margin-top: var(--space-5);
+    font-size: clamp(1.8rem, 3.5vw, 2.6rem);
+  }
+
+  /* Roles */
+  .roles {
+    margin-top: var(--space-3);
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    gap: var(--space-3);
+  }
+  .role {
+    padding: var(--space-3);
+    border: 1px solid var(--color-line);
+  }
+  .role.mine {
+    border-color: var(--color-text);
+  }
+  .role header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-1);
+  }
+  .role h3 {
+    font-size: 1.6rem;
+  }
+  .you {
+    padding: 0.15rem 0.6rem;
+    border: 1px solid var(--color-text);
+    font-size: 0.68rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .role ul {
+    margin: var(--space-2) 0 0;
+    padding-left: 1.1rem;
+    display: grid;
+    gap: 0.4rem;
+    color: var(--color-muted);
+    font-size: 0.92rem;
+  }
+
+  /* Guides */
+  .topics {
+    margin-top: var(--space-3);
+    border-top: 1px solid var(--color-text);
+  }
+  .topic {
+    border-bottom: 1px solid var(--color-line);
+  }
+  .topic summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: 56px;
+    padding-block: var(--space-1);
+    cursor: pointer;
+    list-style: none;
+    font-family: var(--font-display);
+    font-size: clamp(1.3rem, 2.4vw, 1.7rem);
+    line-height: 1.15;
+  }
+  .topic summary::-webkit-details-marker {
+    display: none;
+  }
+  .topic summary::after {
+    content: '+';
+    flex: none;
+    width: 1.6rem;
+    text-align: center;
+    color: var(--color-muted);
+    font-family: var(--font-sans);
+    font-size: 1.4rem;
+  }
+  .topic[open] summary::after {
+    content: '–';
+  }
+  .topic summary:hover {
+    text-decoration: underline;
+  }
+  .body {
+    max-width: 62ch;
+    padding-bottom: var(--space-3);
+  }
+  .sum {
+    color: var(--color-muted);
+  }
+  .body ol {
+    margin: var(--space-2) 0 0;
+    padding-left: 1.3rem;
+    display: grid;
+    gap: 0.6rem;
+  }
+  .tips {
+    margin: var(--space-2) 0 0;
+    padding: var(--space-2) var(--space-3);
+    list-style: none;
+    display: grid;
+    gap: 0.4rem;
+    border-left: 2px solid var(--color-text);
+    background: var(--color-surface);
+    font-size: 0.92rem;
+    color: var(--color-muted);
+  }
+  .hint-text {
+    margin-top: var(--space-4);
+  }
+</style>
+
+<script>
+  import { authAvailable, getSession } from '../../../lib/auth';
+  import { getMyAccess, can } from '../../../lib/access';
+  import { normalizeSearch } from '../../../lib/text';
+  import { url } from '../../../lib/url';
+
+  type I18n = { t: (k: string) => string; apply: () => void; set: (l: string) => void; get: () => string };
+
+  const $ = (id: string) => document.getElementById(id) as HTMLElement;
+
+  const topics = Array.from(document.querySelectorAll<HTMLDetailsElement>('[data-topic]'));
+  const input = $('q') as HTMLInputElement;
+  const statusEl = $('status');
+  const langButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-set-lang]'));
+
+  const isId = () => document.documentElement.lang === 'id';
+
+  function setLang(l: 'en' | 'id') {
+    const i18n = (window as unknown as { __dekavelaI18n?: I18n }).__dekavelaI18n;
+    if (i18n) {
+      i18n.set(l);
+    } else {
+      document.documentElement.lang = l;
+      try {
+        localStorage.setItem('dekavela:lang', l);
+      } catch {
+        /* storage blocked: the choice lasts until the page closes */
+      }
+    }
+    // Keep the language line in the sidebar in step.
+    document
+      .querySelectorAll<HTMLElement>('[data-lang-value]')
+      .forEach((el) => (el.textContent = l === 'id' ? 'Bahasa Indonesia' : 'English'));
+    sync();
+  }
+
+  function sync() {
+    const id = isId();
+    langButtons.forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.setLang === 'id') === id)));
+    input.placeholder = id ? 'Cari panduan…' : 'Search the guides…';
+    filter();
+  }
+
+  function filter() {
+    const id = isId();
+    const raw = input.value.trim();
+    const terms = normalizeSearch(raw).split(' ').filter(Boolean);
+    let shown = 0;
+
+    topics.forEach((t) => {
+      if (t.dataset.allowed !== 'true') {
+        t.hidden = true;
+        return;
+      }
+      // textContent includes both languages, so a search matches either one.
+      const text = normalizeSearch(t.textContent ?? '');
+      const match = terms.every((term) => text.includes(term));
+      t.hidden = !match;
+      if (match) {
+        shown += 1;
+        if (terms.length > 0) t.open = true;
+      }
+    });
+
+    if (terms.length === 0) {
+      statusEl.textContent = id ? `${shown} panduan.` : `${shown} ${shown === 1 ? 'guide' : 'guides'}.`;
+    } else if (shown === 0) {
+      statusEl.textContent = id ? `Tidak ada panduan yang cocok dengan “${raw}”.` : `No guide matches “${raw}”.`;
+    } else {
+      statusEl.textContent = id
+        ? `${shown} panduan cocok dengan “${raw}”.`
+        : `${shown} ${shown === 1 ? 'guide matches' : 'guides match'} “${raw}”.`;
+    }
+  }
+
+  async function main() {
+    const loading = $('loading');
+    const denied = $('denied');
+
+    if (!authAvailable) {
+      loading.hidden = true;
+      denied.hidden = false;
+      return;
+    }
+    if (!(await getSession())) {
+      location.replace(url('login/'));
+      return;
+    }
+
+    const access = await getMyAccess();
+    loading.hidden = true;
+
+    // Members and anyone whose role could not be read get no help page.
+    if (!access || access.role === 'user') {
+      denied.hidden = false;
+      return;
+    }
+
+    // Only the guides that match this person's permissions are shown.
+    topics.forEach((t) => {
+      const perm = t.dataset.perm ?? '';
+      t.dataset.allowed = String(!perm || can(access, perm));
+    });
+
+    // Mark the person's own role in the overview.
+    const mine = document.querySelector<HTMLElement>(`[data-role="${access.role}"]`);
+    mine?.classList.add('mine');
+    mine?.querySelector<HTMLElement>('[data-you]')?.removeAttribute('hidden');
+
+    $('panel').hidden = false;
+
+    langButtons.forEach((b) => b.addEventListener('click', () => setLang(b.dataset.setLang === 'id' ? 'id' : 'en')));
+
+    let timer: number | undefined;
+    input.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(filter, 150);
+    });
+    ($('search-form') as HTMLFormElement).addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      input.blur();
+    });
+
+    sync();
+  }
+
+  main();
+</script>

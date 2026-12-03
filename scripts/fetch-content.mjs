@@ -74,9 +74,48 @@ try {
     fetchAll('products', 'select=*&status=eq.published&order=id'),
   ]);
 
+    // The About page content. If the organization tables do not exist yet (migration 016 not run),
+  // the site keeps using src/data/organization.ts. Any OTHER error stops the build, so a
+  // temporary failure can never publish placeholder text.
+  let organization = null;
+  try {
+    const [settings, divisions, members, history] = await Promise.all([
+      fetchAll('org_settings', 'select=*'),
+      fetchAll('org_divisions', 'select=*&order=sort_order,slug'),
+      fetchAll('org_members', 'select=*&order=term.desc,sort_order,name'),
+      fetchAll('org_history', 'select=*&order=sort_order,year'),
+    ]);
+    const s = settings[0];
+    if (s) {
+      organization = {
+        fullName: s.full_name,
+        school: s.school,
+        department: s.department,
+        founded: s.founded,
+        term: s.term,
+        intro: s.intro,
+        vision: s.vision,
+        missions: s.missions ?? [],
+        divisions: divisions.map((d) => ({ slug: d.slug, name: d.name, description: d.description })),
+        members: members.map((m) => ({
+          name: m.name,
+          role: m.role,
+          division: m.division ?? undefined,
+          photo: m.photo_url ?? undefined,
+          term: m.term,
+        })),
+        history: history.map((h) => ({ year: h.year, title: h.title, text: h.body })),
+      };
+    }
+  } catch (err) {
+    if (!/HTTP 404/.test(String(err.message))) throw err;
+    console.warn('[content] No organization tables yet. Using src/data/organization.ts.');
+  }
+
   const snapshot = {
     generatedAt: new Date().toISOString(),
     stamp: typeof stamp === 'string' ? stamp : '',
+    organization,
     categories,
     events: events.map((e) => ({
       slug: e.slug,

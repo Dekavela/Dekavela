@@ -34,7 +34,8 @@ union all
 select 'anon can read', g.table_name::text
 from information_schema.role_table_grants g
 where g.table_schema = 'public' and g.grantee = 'anon' and g.privilege_type = 'SELECT'
-  and g.table_name::text not in ('categories', 'events', 'posts', 'products')
+  and g.table_name::text not in ('categories', 'events', 'posts', 'products',
+                                 'org_settings', 'org_divisions', 'org_members', 'org_history')
 
 union all
 -- 6. Signed-in users may only write to the content tables
@@ -42,4 +43,5 @@ select 'authenticated write privilege', (g.table_name::text || ' ' || g.privileg
 from information_schema.role_table_grants g
 where g.table_schema = 'public' and g.grantee = 'authenticated'
   and g.privilege_type in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE')
-  and g.table_name::text not in ('categories', 'events', 'posts', 'products');
+  and g.table_name::text not in ('categories', 'events', 'posts', 'products',
+                                 'org_settings', 'org_divisions', 'org_members', 'org_history')

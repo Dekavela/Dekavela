@@ -1,0 +1,190 @@
+---
+// src/pages/admin/organization/new-term/index.astro
+import BaseLayout from '../../../../layouts/BaseLayout.astro';
+import PageHeader from '../../../../components/PageHeader.astro';
+import OrgTabs from '../../../../components/OrgTabs.astro';
+import { url } from '../../../../lib/url';
+---
+
+<BaseLayout title="New term — Dekavela" noindex>
+  <PageHeader
+    eyebrow="Admin"
+    title="New term"
+    lead="Hand the organization to the next generation without losing the old board."
+  />
+
+  <section class="section container">
+    <p id="loading" class="form-msg">Checking your access…</p>
+    <div id="denied" class="empty" hidden>You do not have access to this area.</div>
+
+    <div id="panel" hidden>
+      <OrgTabs current="term" />
+
+      <dl class="facts term-facts">
+        <div><dt>Current term</dt><dd id="cur"></dd></div>
+        <div><dt>Members in it</dt><dd id="count"></dd></div>
+      </dl>
+
+      <div id="wizard">
+        <h2 class="wiz-title">What happens</h2>
+        <ol class="wiz-steps">
+          <li>The current board is kept in the database and shown on the About page under <strong>Previous boards</strong>.</li>
+          <li>The current term switches to the new name below.</li>
+          <li>You choose whether the new term starts with a copy of the current board or with an empty list.</li>
+          <li>Divisions, history and details are not touched.</li>
+        </ol>
+
+        <form id="term-form" class="add-box form" novalidate>
+          <div class="field">
+            <label for="new-term">New term</label>
+            <input id="new-term" type="text" maxlength="30" autocomplete="off" />
+            <span class="hint">For example 2027/2028.</span>
+          </div>
+          <label class="check">
+            <input id="copy" type="checkbox" checked />
+            <span>Start with a copy of the current board (you can edit it afterwards)</span>
+          </label>
+          <div><button class="btn" type="submit" id="go">Start new term</button></div>
+        </form>
+        <p id="msg" class="form-msg" role="status" aria-live="polite"></p>
+      </div>
+
+      <div id="done" class="done" hidden>
+        <h2 class="wiz-title">Done</h2>
+        <p id="done-text"></p>
+        <p class="hint-text">
+          Board members are not linked to login accounts. Accounts of people who left still keep their roles, so
+          review them too.
+        </p>
+        <div class="btn-row">
+          <a class="btn" href={url('admin/organization/members/')}>Edit the new board</a>
+          <a class="btn btn--ghost" href={url('admin/users/')}>Review account roles</a>
+          <a class="btn btn--ghost" href={url('admin/')}>Publish site</a>
+        </div>
+        <p class="hint-text">The About page updates within about 15 minutes, or at once with Publish site on the dashboard.</p>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .term-facts {
+    margin: var(--space-4) 0 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+    gap: var(--space-3);
+  }
+  dt {
+    font-size: 0.75rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  dd {
+    margin: 0.3rem 0 0;
+    font-family: var(--font-display);
+    font-size: 1.6rem;
+  }
+  .wiz-title {
+    margin-top: var(--space-4);
+    font-size: 1.8rem;
+  }
+  .wiz-steps {
+    margin: var(--space-1) 0 0;
+    padding-left: 1.2rem;
+    display: grid;
+    gap: 0.4rem;
+    max-width: 52ch;
+    color: var(--color-muted);
+  }
+  .done {
+    display: grid;
+    gap: var(--space-2);
+  }
+</style>
+
+<script>
+  import { authAvailable, getSession, showMessage } from '../../../../lib/auth';
+  import { getMyAccess, can } from '../../../../lib/access';
+  import { getSettings, listMembers, startNewTerm, orgError } from '../../../../lib/admin-org';
+  import { url } from '../../../../lib/url';
+
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+  /** "2026/2027" -> "2027/2028". Anything else gives no suggestion. */
+  function suggest(term: string): string {
+    const m = /^(\d{4})\s*\/\s*(\d{4})$/.exec(term);
+    return m ? `${Number(m[2])}/${Number(m[2]) + 1}` : '';
+  }
+
+  async function main() {
+    const loading = $('loading');
+
+    if (!authAvailable) {
+      loading.hidden = true;
+      $('denied').hidden = false;
+      return;
+    }
+    if (!(await getSession())) {
+      location.replace(url('login/'));
+      return;
+    }
+
+    const access = await getMyAccess();
+    loading.hidden = true;
+    if (!access || !can(access, 'org.manage')) {
+      $('denied').hidden = false;
+      return;
+    }
+    $('panel').hidden = false;
+
+    const msg = $('msg');
+    let current = '';
+    try {
+      const s = await getSettings();
+      current = s?.term ?? '';
+      $('cur').textContent = current || '—';
+      const members = current ? await listMembers(current) : [];
+      $('count').textContent = String(members.length);
+    } catch (err) {
+      showMessage(msg, orgError(err), 'error');
+      return;
+    }
+
+    const input = $<HTMLInputElement>('new-term');
+    input.value = suggest(current);
+    const btn = $<HTMLButtonElement>('go');
+
+    $<HTMLFormElement>('term-form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const next = input.value.trim();
+      const copy = $<HTMLInputElement>('copy').checked;
+
+      if (!next || next.length > 30) return showMessage(msg, 'Enter a term name (up to 30 characters).', 'error');
+      if (next === current) return showMessage(msg, 'That is already the current term.', 'error');
+      if (
+        !confirm(
+          `Start the term “${next}”?\n\n“${current}” stays on the About page under Previous boards.` +
+          (copy ? ' The current board is copied into the new term.' : ' The new term starts with an empty list.')
+        )
+      )
+        return;
+
+      btn.disabled = true;
+      showMessage(msg, 'Starting…');
+      try {
+        const res = await startNewTerm(next, copy);
+        $('wizard').hidden = true;
+        $('done-text').textContent =
+          `The term ${res.to} has started. ${res.from} is now a previous board.` +
+          (res.copied > 0 ? ` ${res.copied} ${res.copied === 1 ? 'member was' : 'members were'} copied.` : '');
+        $('done').hidden = false;
+      } catch (err) {
+        showMessage(msg, orgError(err), 'error');
+        btn.disabled = false;
+      }
+    });
+  }
+
+  main();
+</script>

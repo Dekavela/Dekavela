@@ -1,0 +1,471 @@
+---
+// src/pages/admin/organization/index.astro
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import PageHeader from '../../../components/PageHeader.astro';
+import OrgTabs from '../../../components/OrgTabs.astro';
+import { url } from '../../../lib/url';
+---
+
+<BaseLayout title="Organization — Dekavela" noindex>
+  <PageHeader
+    eyebrow="Admin"
+    title="Organization"
+    lead="What the About page and the home page say about us."
+  />
+
+  <section class="section container">
+    <p id="loading" class="form-msg">Checking your access…</p>
+    <div id="denied" class="empty" hidden>You do not have access to this area.</div>
+
+    <div id="panel" hidden>
+      <OrgTabs current="details" />
+
+      <!-- Details -->
+      <div class="org-section">
+        <h2>Details</h2>
+        <p class="hint-text">
+          Current term: <strong id="term"></strong>. Change it with
+          <a class="line" href={url('admin/organization/new-term/')}>New term</a>.
+        </p>
+
+        <form id="settings-form" class="form org-form" novalidate>
+          <div class="field">
+            <label for="s-name">Organization name</label>
+            <input id="s-name" type="text" maxlength="80" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="s-school">School</label>
+            <input id="s-school" type="text" maxlength="100" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="s-dept">Department</label>
+            <input id="s-dept" type="text" maxlength="100" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="s-founded">Founded</label>
+            <input id="s-founded" type="text" maxlength="40" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="s-intro">Introduction</label>
+            <textarea id="s-intro" maxlength="2000"></textarea>
+            <span class="hint">Shown on the home page and at the top of the About page.</span>
+          </div>
+          <div class="field">
+            <label for="s-vision">Vision</label>
+            <textarea id="s-vision" maxlength="1000"></textarea>
+          </div>
+          <div class="field">
+            <label for="s-missions">Mission</label>
+            <textarea id="s-missions"></textarea>
+            <span class="hint">One mission per line. Up to 10.</span>
+          </div>
+          <div><button class="btn" type="submit" id="s-save">Save details</button></div>
+        </form>
+        <p id="s-msg" class="form-msg" role="status" aria-live="polite"></p>
+      </div>
+
+      <!-- Divisions -->
+      <div class="org-section">
+        <h2>Divisions</h2>
+        <form id="div-form" class="add-box form" novalidate>
+          <div class="field">
+            <label for="d-name">Name</label>
+            <input id="d-name" type="text" maxlength="60" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="d-slug">Web address</label>
+            <input id="d-slug" type="text" maxlength="60" autocapitalize="none" autocomplete="off" spellcheck="false" />
+            <span class="hint">Lowercase letters, numbers and hyphens. It cannot be changed later.</span>
+          </div>
+          <div class="field">
+            <label for="d-desc">Description</label>
+            <input id="d-desc" type="text" maxlength="400" autocomplete="off" />
+          </div>
+          <div><button class="btn" type="submit" id="d-add">Add division</button></div>
+        </form>
+        <p id="d-msg" class="form-msg" role="status" aria-live="polite"></p>
+        <ul id="divs" class="admin-list"></ul>
+        <p class="hint-text">
+          A division with members in any term cannot be deleted. Members without a division are shown as the core board.
+        </p>
+      </div>
+
+      <!-- History -->
+      <div class="org-section">
+        <h2>Our story</h2>
+        <form id="hist-form" class="add-box form" novalidate>
+          <div class="field">
+            <label for="h-year">Year</label>
+            <input id="h-year" type="text" maxlength="20" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="h-title">Title</label>
+            <input id="h-title" type="text" maxlength="100" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="h-body">Text</label>
+            <textarea id="h-body" maxlength="600"></textarea>
+          </div>
+          <div><button class="btn" type="submit" id="h-add">Add milestone</button></div>
+        </form>
+        <p id="h-msg" class="form-msg" role="status" aria-live="polite"></p>
+        <ul id="hist" class="admin-list"></ul>
+      </div>
+
+      <p class="hint-text">Changes reach the public website after the next rebuild, usually within 15 minutes.</p>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .line {
+    border-bottom: 1px solid var(--color-text);
+  }
+</style>
+
+<script>
+  import { authAvailable, getSession, showMessage } from '../../../lib/auth';
+  import { getMyAccess, can } from '../../../lib/access';
+  import {
+    getSettings, saveSettings,
+    listDivisions, createDivision, updateDivision, deleteDivision,
+    listHistory, createHistory, updateHistory, deleteHistory,
+    orgError, type DivisionRow, type HistoryRow,
+  } from '../../../lib/admin-org';
+  import { slugify } from '../../../lib/text';
+  import { url } from '../../../lib/url';
+
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+  class Invalid extends Error {}
+
+  interface Def {
+    key: string;
+    label: string;
+    type: 'text' | 'number' | 'textarea';
+    max?: number;
+    wide?: boolean;
+  }
+
+  /** One editable row: fields, a Save button that wakes up when something changed, and Delete. */
+  function editorRow(
+    head: string,
+    values: Record<string, string>,
+    defs: Def[],
+    save: (v: Record<string, string>) => Promise<void>,
+    remove: () => Promise<void>,
+    removeText: string
+  ): HTMLLIElement {
+    const li = document.createElement('li');
+    li.className = 'admin-row org-row';
+
+    // Everything below uses textContent or .value, never innerHTML.
+    const label = document.createElement('span');
+    label.className = 'org-head';
+    label.textContent = head;
+
+    const fields = document.createElement('div');
+    fields.className = 'org-fields';
+    const inputs: Record<string, HTMLInputElement | HTMLTextAreaElement> = {};
+    for (const d of defs) {
+      const el = d.type === 'textarea' ? document.createElement('textarea') : document.createElement('input');
+      if (el instanceof HTMLInputElement) el.type = d.type === 'number' ? 'number' : 'text';
+      el.value = values[d.key] ?? '';
+      el.setAttribute('aria-label', d.label);
+      el.placeholder = d.label;
+      if (d.max) el.maxLength = d.max;
+      if (d.wide) el.classList.add('wide');
+      inputs[d.key] = el;
+      fields.append(el);
+    }
+
+    const read = () => Object.fromEntries(defs.map((d) => [d.key, inputs[d.key].value.trim()]));
+    const changed = () => {
+      const now = read();
+      return defs.some((d) => now[d.key] !== (values[d.key] ?? ''));
+    };
+
+    const buttons = document.createElement('div');
+    buttons.className = 'btn-row';
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = 'btn';
+    saveBtn.textContent = 'Save';
+    saveBtn.disabled = true;
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn btn--danger';
+    delBtn.textContent = 'Delete';
+    buttons.append(saveBtn, delBtn);
+
+    const msg = document.createElement('p');
+    msg.className = 'row-msg';
+    msg.setAttribute('role', 'status');
+
+    Object.values(inputs).forEach((el) =>
+      el.addEventListener('input', () => {
+        saveBtn.disabled = !changed();
+        msg.textContent = '';
+      })
+    );
+
+    saveBtn.addEventListener('click', async () => {
+      saveBtn.disabled = true;
+      msg.textContent = 'Saving…';
+      try {
+        await save(read());
+        Object.assign(values, read());
+        msg.textContent = 'Saved.';
+      } catch (err) {
+        msg.textContent = err instanceof Invalid ? err.message : orgError(err);
+        saveBtn.disabled = !changed();
+      }
+    });
+
+    delBtn.addEventListener('click', async () => {
+      if (!confirm(`${removeText} This cannot be undone.`)) return;
+      delBtn.disabled = true;
+      msg.textContent = 'Deleting…';
+      try {
+        await remove();
+        li.remove();
+      } catch (err) {
+        msg.textContent = orgError(err);
+        delBtn.disabled = false;
+      }
+    });
+
+    li.append(label, fields, buttons, msg);
+    return li;
+  }
+
+  const wholeNumber = (text: string) => {
+    const n = Number(text);
+    if (text === '' || !Number.isInteger(n)) throw new Invalid('The order must be a whole number.');
+    return n;
+  };
+
+  // ----- Details -----
+  async function setupDetails() {
+    const f = {
+      name: $<HTMLInputElement>('s-name'),
+      school: $<HTMLInputElement>('s-school'),
+      dept: $<HTMLInputElement>('s-dept'),
+      founded: $<HTMLInputElement>('s-founded'),
+      intro: $<HTMLTextAreaElement>('s-intro'),
+      vision: $<HTMLTextAreaElement>('s-vision'),
+      missions: $<HTMLTextAreaElement>('s-missions'),
+    };
+    const msg = $('s-msg');
+    const btn = $<HTMLButtonElement>('s-save');
+
+    const s = await getSettings();
+    if (!s) {
+      showMessage(msg, 'The organization details row is missing. Run db/016_organization.sql.', 'error');
+      btn.disabled = true;
+      return;
+    }
+    $('term').textContent = s.term || '—';
+    f.name.value = s.full_name;
+    f.school.value = s.school;
+    f.dept.value = s.department;
+    f.founded.value = s.founded;
+    f.intro.value = s.intro;
+    f.vision.value = s.vision;
+    f.missions.value = (s.missions ?? []).join('\n');
+
+    $<HTMLFormElement>('settings-form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const missions = f.missions.value.split(/\r?\n/).map((m) => m.trim()).filter(Boolean);
+
+      if (!f.name.value.trim()) return showMessage(msg, 'Please enter the organization name.', 'error');
+      if (missions.length > 10) return showMessage(msg, 'Use at most 10 missions.', 'error');
+      if (missions.some((m) => m.length > 300))
+        return showMessage(msg, 'Each mission can be up to 300 characters.', 'error');
+
+      btn.disabled = true;
+      showMessage(msg, 'Saving…');
+      try {
+        await saveSettings({
+          full_name: f.name.value.trim(),
+          school: f.school.value.trim(),
+          department: f.dept.value.trim(),
+          founded: f.founded.value.trim(),
+          intro: f.intro.value.trim(),
+          vision: f.vision.value.trim(),
+          missions,
+        });
+        showMessage(msg, 'Saved. The website updates after the next rebuild.', 'ok');
+      } catch (err) {
+        showMessage(msg, orgError(err), 'error');
+      }
+      btn.disabled = false;
+    });
+  }
+
+  // ----- Divisions -----
+  const DIV_DEFS: Def[] = [
+    { key: 'name', label: 'Name', type: 'text', max: 60 },
+    { key: 'sort_order', label: 'Order', type: 'number' },
+    { key: 'description', label: 'Description', type: 'text', max: 400, wide: true },
+  ];
+  let divNext = 10;
+
+  function divisionRow(d: DivisionRow) {
+    return editorRow(
+      `/${d.slug}`,
+      { name: d.name, description: d.description, sort_order: String(d.sort_order) },
+      DIV_DEFS,
+      async (v) => {
+        if (!v.name) throw new Invalid('The name cannot be empty.');
+        await updateDivision(d.slug, {
+          name: v.name,
+          description: v.description,
+          sort_order: wholeNumber(v.sort_order),
+        });
+      },
+      () => deleteDivision(d.slug),
+      `Delete the division “${d.name}”?`
+    );
+  }
+
+  async function loadDivisions() {
+    const rows = await listDivisions();
+    $('divs').replaceChildren(...rows.map(divisionRow));
+    divNext = rows.reduce((m, r) => Math.max(m, r.sort_order), 0) + 10;
+  }
+
+  function setupDivisionForm() {
+    const name = $<HTMLInputElement>('d-name');
+    const slug = $<HTMLInputElement>('d-slug');
+    const desc = $<HTMLInputElement>('d-desc');
+    const btn = $<HTMLButtonElement>('d-add');
+    const msg = $('d-msg');
+    let touched = false;
+
+    name.addEventListener('input', () => {
+      if (!touched) slug.value = slugify(name.value).slice(0, 60);
+    });
+    slug.addEventListener('input', () => (touched = true));
+
+    $<HTMLFormElement>('div-form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const n = name.value.trim();
+      const s = slug.value.trim();
+      if (!n) return showMessage(msg, 'Please enter a name.', 'error');
+      if (!SLUG_RE.test(s) || s.length > 60)
+        return showMessage(msg, 'The web address may only use lowercase letters, numbers and single hyphens.', 'error');
+
+      btn.disabled = true;
+      showMessage(msg, 'Adding…');
+      try {
+        await createDivision({ slug: s, name: n, description: desc.value.trim(), sort_order: divNext });
+        name.value = slug.value = desc.value = '';
+        touched = false;
+        await loadDivisions();
+        showMessage(msg, `Added “${n}”.`, 'ok');
+      } catch (err) {
+        showMessage(msg, orgError(err), 'error');
+      }
+      btn.disabled = false;
+    });
+  }
+
+  // ----- History -----
+  const HIST_DEFS: Def[] = [
+    { key: 'year', label: 'Year', type: 'text', max: 20 },
+    { key: 'title', label: 'Title', type: 'text', max: 100 },
+    { key: 'sort_order', label: 'Order', type: 'number' },
+    { key: 'body', label: 'Text', type: 'textarea', max: 600, wide: true },
+  ];
+  let histNext = 10;
+
+  function historyRow(h: HistoryRow) {
+    return editorRow(
+      `${h.year}`,
+      { year: h.year, title: h.title, body: h.body, sort_order: String(h.sort_order) },
+      HIST_DEFS,
+      async (v) => {
+        if (!v.year || !v.title) throw new Invalid('The year and the title cannot be empty.');
+        await updateHistory(h.id, {
+          year: v.year,
+          title: v.title,
+          body: v.body,
+          sort_order: wholeNumber(v.sort_order),
+        });
+      },
+      () => deleteHistory(h.id),
+      `Delete the milestone “${h.title}”?`
+    );
+  }
+
+  async function loadHistory() {
+    const rows = await listHistory();
+    $('hist').replaceChildren(...rows.map(historyRow));
+    histNext = rows.reduce((m, r) => Math.max(m, r.sort_order), 0) + 10;
+  }
+
+  function setupHistoryForm() {
+    const year = $<HTMLInputElement>('h-year');
+    const title = $<HTMLInputElement>('h-title');
+    const body = $<HTMLTextAreaElement>('h-body');
+    const btn = $<HTMLButtonElement>('h-add');
+    const msg = $('h-msg');
+
+    $<HTMLFormElement>('hist-form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (!year.value.trim() || !title.value.trim())
+        return showMessage(msg, 'Please enter a year and a title.', 'error');
+
+      btn.disabled = true;
+      showMessage(msg, 'Adding…');
+      try {
+        await createHistory({
+          year: year.value.trim(),
+          title: title.value.trim(),
+          body: body.value.trim(),
+          sort_order: histNext,
+        });
+        year.value = title.value = body.value = '';
+        await loadHistory();
+        showMessage(msg, 'Added.', 'ok');
+      } catch (err) {
+        showMessage(msg, orgError(err), 'error');
+      }
+      btn.disabled = false;
+    });
+  }
+
+  async function main() {
+    const loading = $('loading');
+
+    if (!authAvailable) {
+      loading.hidden = true;
+      $('denied').hidden = false;
+      return;
+    }
+    if (!(await getSession())) {
+      location.replace(url('login/'));
+      return;
+    }
+
+    const access = await getMyAccess();
+    loading.hidden = true;
+    if (!access || !can(access, 'org.manage')) {
+      $('denied').hidden = false;
+      return;
+    }
+    $('panel').hidden = false;
+
+    setupDivisionForm();
+    setupHistoryForm();
+    try {
+      await Promise.all([setupDetails(), loadDivisions(), loadHistory()]);
+    } catch (err) {
+      showMessage($('s-msg'), orgError(err), 'error');
+    }
+  }
+
+  main();
+</script>

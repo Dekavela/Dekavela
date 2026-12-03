@@ -1,0 +1,478 @@
+---
+// src/pages/admin/organization/members/index.astro
+import BaseLayout from '../../../../layouts/BaseLayout.astro';
+import PageHeader from '../../../../components/PageHeader.astro';
+import OrgTabs from '../../../../components/OrgTabs.astro';
+import AvatarCropper from '../../../../components/AvatarCropper.astro';
+---
+
+<BaseLayout title="Members — Dekavela" noindex>
+  <PageHeader
+    eyebrow="Admin"
+    title="Members"
+    lead="The people on the About page, term by term. Members without a division are the core board."
+  />
+
+  <section class="section container">
+    <p id="loading" class="form-msg">Checking your access…</p>
+    <div id="denied" class="empty" hidden>You do not have access to this area.</div>
+
+    <div id="panel" hidden>
+      <OrgTabs current="members" />
+
+      <div class="field term-pick">
+        <label for="term">Term</label>
+        <select id="term"></select>
+      </div>
+
+      <form id="add-form" class="add-box form" novalidate>
+        <h2>Add a member</h2>
+
+        <div class="m-top">
+          <div class="m-avatar" id="add-avatar" aria-hidden="true">+</div>
+          <div class="btn-row">
+            <button class="btn btn--ghost" type="button" id="add-photo">Choose photo</button>
+            <button class="btn btn--ghost" type="button" id="add-photo-remove" hidden>Remove photo</button>
+          </div>
+          <input id="add-file" type="file" accept="image/*" hidden />
+        </div>
+
+        <div class="field">
+          <label for="a-name">Name</label>
+          <input id="a-name" type="text" maxlength="80" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="a-role">Role</label>
+          <input id="a-role" type="text" maxlength="80" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="a-division">Division</label>
+          <select id="a-division"></select>
+        </div>
+        <div><button class="btn" type="submit" id="a-add">Add member</button></div>
+      </form>
+
+      <p id="msg" class="form-msg" role="status" aria-live="polite"></p>
+      <ul id="members" class="admin-list"></ul>
+      <p class="hint-text">
+        Photos are cropped to a square. Members are listed in the order of the Order number, smallest first.
+      </p>
+    </div>
+  </section>
+
+  <AvatarCropper />
+</BaseLayout>
+
+<script>
+  import { authAvailable, getSession } from '../../../../lib/auth';
+  import { getMyAccess, can } from '../../../../lib/access';
+  import {
+    getSettings, listDivisions, listMembers, listTerms, createMember, updateMember, deleteMember,
+    uploadMemberPhoto, discardPhoto, orgError, type DivisionRow, type MemberRow,
+  } from '../../../../lib/admin-org';
+  import { removeFiles } from '../../../../lib/admin-posts';
+  import { cropAvatar } from '../../../../lib/avatar-cropper';
+  import { makeUuid } from '../../../../lib/likes';
+  import { url } from '../../../../lib/url';
+
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+  let currentTerm = '';
+  let term = '';
+  let divisions: DivisionRow[] = [];
+  let nextOrder = 10;
+  let ticket = 0;
+
+  const list = $('members');
+  const msg = $('msg');
+
+  const initialsOf = (text: string) =>
+    text.trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '?';
+
+  const photoError = (err: unknown) => {
+    switch ((err as Error)?.message) {
+      case 'not_image': return 'Please choose an image file.';
+      case 'too_large': return 'That image is too large (10 MB maximum).';
+      case 'unsupported': return 'That image format is not supported. Try a JPG or PNG.';
+      default: return orgError(err);
+    }
+  };
+
+  function paintAvatar(box: HTMLElement, photo: string | null, name: string) {
+    box.replaceChildren();
+    if (photo) {
+      const img = document.createElement('img');
+      img.src = photo;
+      img.alt = '';
+      img.width = 72;
+      img.height = 72;
+      box.append(img);
+    } else {
+      box.textContent = initialsOf(name);
+    }
+  }
+
+  function divisionSelect(selected: string | null): HTMLSelectElement {
+    const select = document.createElement('select');
+    const core = document.createElement('option');
+    core.value = '';
+    core.textContent = 'Core board (no division)';
+    select.append(core);
+    for (const d of divisions) {
+      const o = document.createElement('option');
+      o.value = d.slug;
+      o.textContent = d.name;
+      select.append(o);
+    }
+    select.value = selected ?? '';
+    return select;
+  }
+
+  const resort = () =>
+    Array.from(list.children)
+      .sort((a, b) => Number((a as HTMLElement).dataset.order) - Number((b as HTMLElement).dataset.order))
+      .forEach((el) => list.append(el));
+
+  function makeRow(m: MemberRow): HTMLLIElement {
+    const li = document.createElement('li');
+    li.className = 'admin-row org-row';
+    li.dataset.order = String(m.sort_order);
+
+    // ----- Photo -----
+    const top = document.createElement('div');
+    top.className = 'm-top';
+    const box = document.createElement('div');
+    box.className = 'm-avatar';
+    box.setAttribute('aria-hidden', 'true');
+    paintAvatar(box, m.photo_url, m.name);
+
+    const photoBtns = document.createElement('div');
+    photoBtns.className = 'btn-row';
+    const changeBtn = document.createElement('button');
+    changeBtn.type = 'button';
+    changeBtn.className = 'btn btn--ghost';
+    const removePhotoBtn = document.createElement('button');
+    removePhotoBtn.type = 'button';
+    removePhotoBtn.className = 'btn btn--ghost';
+    removePhotoBtn.textContent = 'Remove photo';
+    photoBtns.append(changeBtn, removePhotoBtn);
+
+    const file = document.createElement('input');
+    file.type = 'file';
+    file.accept = 'image/*';
+    file.hidden = true;
+    top.append(box, photoBtns, file);
+
+    const syncPhoto = () => {
+      changeBtn.textContent = m.photo_url ? 'Change photo' : 'Add photo';
+      removePhotoBtn.hidden = !m.photo_url;
+      paintAvatar(box, m.photo_url, nameEl.value || m.name);
+    };
+
+    // ----- Fields (everything below uses .value or textContent, never innerHTML) -----
+    const fields = document.createElement('div');
+    fields.className = 'org-fields';
+    const nameEl = document.createElement('input');
+    nameEl.type = 'text';
+    nameEl.maxLength = 80;
+    nameEl.value = m.name;
+    nameEl.setAttribute('aria-label', 'Name');
+    nameEl.placeholder = 'Name';
+    const roleEl = document.createElement('input');
+    roleEl.type = 'text';
+    roleEl.maxLength = 80;
+    roleEl.value = m.role;
+    roleEl.setAttribute('aria-label', 'Role');
+    roleEl.placeholder = 'Role';
+    const divEl = divisionSelect(m.division);
+    divEl.setAttribute('aria-label', 'Division');
+    const orderEl = document.createElement('input');
+    orderEl.type = 'number';
+    orderEl.step = '1';
+    orderEl.value = String(m.sort_order);
+    orderEl.setAttribute('aria-label', 'Order');
+    orderEl.placeholder = 'Order';
+    fields.append(nameEl, roleEl, divEl, orderEl);
+
+    const buttons = document.createElement('div');
+    buttons.className = 'btn-row';
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = 'btn';
+    saveBtn.textContent = 'Save';
+    saveBtn.disabled = true;
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn btn--danger';
+    delBtn.textContent = 'Delete';
+    buttons.append(saveBtn, delBtn);
+
+    const rowMsg = document.createElement('p');
+    rowMsg.className = 'row-msg';
+    rowMsg.setAttribute('role', 'status');
+
+    const changed = () =>
+      nameEl.value.trim() !== m.name ||
+      roleEl.value.trim() !== m.role ||
+      (divEl.value || null) !== m.division ||
+      orderEl.value !== String(m.sort_order);
+
+    [nameEl, roleEl, divEl, orderEl].forEach((el) =>
+      el.addEventListener('input', () => {
+        saveBtn.disabled = !changed();
+        rowMsg.textContent = '';
+        if (el === nameEl && !m.photo_url) paintAvatar(box, null, nameEl.value || m.name);
+      })
+    );
+
+    const lock = (on: boolean) => {
+      [changeBtn, removePhotoBtn, delBtn].forEach((b) => (b.disabled = on));
+      saveBtn.disabled = on || !changed();
+    };
+
+    saveBtn.addEventListener('click', async () => {
+      const name = nameEl.value.trim();
+      const order = Number(orderEl.value);
+      if (!name) {
+        rowMsg.textContent = 'The name cannot be empty.';
+        return;
+      }
+      if (orderEl.value === '' || !Number.isInteger(order)) {
+        rowMsg.textContent = 'The order must be a whole number.';
+        return;
+      }
+      lock(true);
+      rowMsg.textContent = 'Saving…';
+      try {
+        const next = { name, role: roleEl.value.trim(), division: divEl.value || null, sort_order: order };
+        await updateMember(m.id, next);
+        Object.assign(m, next);
+        li.dataset.order = String(order);
+        resort();
+        rowMsg.textContent = 'Saved.';
+      } catch (err) {
+        rowMsg.textContent = orgError(err);
+      }
+      lock(false);
+    });
+
+    changeBtn.addEventListener('click', () => file.click());
+    file.addEventListener('change', async () => {
+      const chosen = file.files?.[0];
+      file.value = '';
+      if (!chosen) return;
+      lock(true);
+      rowMsg.textContent = 'Opening editor…';
+      try {
+        const blob = await cropAvatar(chosen);       // opens the editor; null = cancelled
+        if (!blob) {
+          rowMsg.textContent = '';
+        } else {
+          rowMsg.textContent = 'Uploading…';
+          const up = await uploadMemberPhoto(m.id, blob);
+          try {
+            await updateMember(m.id, { photo_url: up.url });
+          } catch (err) {
+            await removeFiles([up.path]);            // nothing half-finished is left behind
+            throw err;
+          }
+          const old = m.photo_url;
+          m.photo_url = up.url;
+          syncPhoto();
+          await discardPhoto(old, m.id);
+          rowMsg.textContent = 'Photo updated.';
+        }
+      } catch (err) {
+        rowMsg.textContent = photoError(err);
+      }
+      lock(false);
+    });
+
+    removePhotoBtn.addEventListener('click', async () => {
+      lock(true);
+      try {
+        const old = m.photo_url;
+        await updateMember(m.id, { photo_url: null });
+        m.photo_url = null;
+        syncPhoto();
+        await discardPhoto(old, m.id);
+        rowMsg.textContent = 'Photo removed.';
+      } catch (err) {
+        rowMsg.textContent = photoError(err);
+      }
+      lock(false);
+    });
+
+    delBtn.addEventListener('click', async () => {
+      if (!confirm(`Delete “${m.name}” from ${m.term}? This cannot be undone.`)) return;
+      lock(true);
+      rowMsg.textContent = 'Deleting…';
+      try {
+        await deleteMember(m.id);
+        await discardPhoto(m.photo_url, m.id);
+        li.remove();
+      } catch (err) {
+        rowMsg.textContent = orgError(err);
+        lock(false);
+      }
+    });
+
+    syncPhoto();
+    li.append(top, fields, buttons, rowMsg);
+    return li;
+  }
+
+  async function load() {
+    const run = ++ticket;
+    list.replaceChildren();
+    msg.textContent = 'Loading…';
+    try {
+      const rows = await listMembers(term);
+      if (run !== ticket) return;
+      list.append(...rows.map(makeRow));
+      nextOrder = rows.reduce((mx, r) => Math.max(mx, r.sort_order), 0) + 10;
+      msg.textContent =
+        `${rows.length} ${rows.length === 1 ? 'member' : 'members'} in ${term}` +
+        (term === currentTerm ? ' (current term).' : '.');
+    } catch (err) {
+      if (run !== ticket) return;
+      msg.textContent = orgError(err);
+    }
+  }
+
+  // ----- Add form -----
+  function setupAddForm() {
+    const nameIn = $<HTMLInputElement>('a-name');
+    const roleIn = $<HTMLInputElement>('a-role');
+    const divIn = $<HTMLSelectElement>('a-division');
+    const addBtn = $<HTMLButtonElement>('a-add');
+    const photoBtn = $<HTMLButtonElement>('add-photo');
+    const photoRemove = $<HTMLButtonElement>('add-photo-remove');
+    const fileIn = $<HTMLInputElement>('add-file');
+    const avatar = $('add-avatar');
+
+    let pending: Blob | null = null;
+    let pendingUrl: string | null = null;
+
+    const setPending = (blob: Blob | null) => {
+      if (pendingUrl) URL.revokeObjectURL(pendingUrl);
+      pending = blob;
+      pendingUrl = blob ? URL.createObjectURL(blob) : null;
+      paintAvatar(avatar, pendingUrl, nameIn.value || '+');
+      photoRemove.hidden = !blob;
+      photoBtn.textContent = blob ? 'Change photo' : 'Choose photo';
+    };
+
+    divIn.replaceChildren(...Array.from(divisionSelect(null).children));
+    nameIn.addEventListener('input', () => {
+      if (!pending) paintAvatar(avatar, null, nameIn.value || '+');
+    });
+
+    photoBtn.addEventListener('click', () => fileIn.click());
+    photoRemove.addEventListener('click', () => setPending(null));
+    fileIn.addEventListener('change', async () => {
+      const chosen = fileIn.files?.[0];
+      fileIn.value = '';
+      if (!chosen) return;
+      msg.textContent = 'Opening editor…';
+      try {
+        const blob = await cropAvatar(chosen);
+        if (blob) setPending(blob);
+        msg.textContent = '';
+      } catch (err) {
+        msg.textContent = photoError(err);
+      }
+    });
+
+    $<HTMLFormElement>('add-form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const name = nameIn.value.trim();
+      if (!name) {
+        msg.textContent = 'Please enter a name.';
+        return;
+      }
+
+      addBtn.disabled = true;
+      msg.textContent = 'Adding…';
+      const id = makeUuid();
+      let uploaded: string | null = null;
+      try {
+        let photo_url: string | null = null;
+        if (pending) {
+          const up = await uploadMemberPhoto(id, pending);
+          uploaded = up.path;
+          photo_url = up.url;
+        }
+        const row: MemberRow = {
+          id, name, role: roleIn.value.trim(), division: divIn.value || null,
+          photo_url, term, sort_order: nextOrder,
+        };
+        await createMember(row);
+
+        list.append(makeRow(row));
+        nextOrder += 10;
+        nameIn.value = roleIn.value = '';
+        setPending(null);
+        msg.textContent = `Added ${name} to ${term}.`;
+      } catch (err) {
+        if (uploaded) await removeFiles([uploaded]);   // nothing half-finished is left behind
+        msg.textContent = photoError(err);
+      }
+      addBtn.disabled = false;
+    });
+  }
+
+  async function main() {
+    const loading = $('loading');
+
+    if (!authAvailable) {
+      loading.hidden = true;
+      $('denied').hidden = false;
+      return;
+    }
+    if (!(await getSession())) {
+      location.replace(url('login/'));
+      return;
+    }
+
+    const access = await getMyAccess();
+    loading.hidden = true;
+    if (!access || !can(access, 'org.manage')) {
+      $('denied').hidden = false;
+      return;
+    }
+    $('panel').hidden = false;
+
+    try {
+      const [settings, divs, terms] = await Promise.all([getSettings(), listDivisions(), listTerms()]);
+      divisions = divs;
+      currentTerm = settings?.term ?? '';
+      term = currentTerm || terms[0] || '';
+
+      const all = new Set(terms);
+      if (currentTerm) all.add(currentTerm);
+      const select = $<HTMLSelectElement>('term');
+      select.replaceChildren(
+        ...[...all].sort((a, b) => b.localeCompare(a)).map((t) => {
+          const o = document.createElement('option');
+          o.value = t;
+          o.textContent = t === currentTerm ? `${t} (current)` : t;
+          return o;
+        })
+      );
+      select.value = term;
+      select.addEventListener('change', () => {
+        term = select.value;
+        load();
+      });
+    } catch (err) {
+      msg.textContent = orgError(err);
+      return;
+    }
+
+    setupAddForm();
+    load();
+  }
+
+  main();
+</script>

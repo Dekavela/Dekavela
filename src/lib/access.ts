@@ -39,6 +39,7 @@ const PERMISSION_LABELS: Record<string, string> = {
   'audit.view': 'View activity log',
   'notifications.all': 'See all likes',
   'media.manage': 'Manage media library',
+  'org.manage': 'Edit the About page',
 };
 
 /** Friendly name for a permission. Unknown ones become "Some thing" from "some.thing". */

@@ -1,0 +1,22 @@
+---
+// src/components/OrgTabs.astro
+// The small menu shared by the three Organization pages.
+import { url } from '../lib/url';
+
+interface Props {
+  current: 'details' | 'members' | 'term';
+}
+const { current } = Astro.props;
+
+const tabs = [
+  { id: 'details', label: 'Details', href: 'admin/organization/' },
+  { id: 'members', label: 'Members', href: 'admin/organization/members/' },
+  { id: 'term', label: 'New term', href: 'admin/organization/new-term/' },
+];
+---
+
+<nav class="filter-chips filter-chips--wrap" aria-label="Organization sections">
+  {tabs.map((t) => (
+    <a href={url(t.href)} aria-current={t.id === current ? 'page' : undefined}>{t.label}</a>
+  ))}
+</nav>

@@ -59,6 +59,28 @@ export interface RawProduct {
   date: string;
 }
 
+export interface OrgMemberSnap {
+  name: string;
+  role: string;
+  division?: string; // matches a division slug; missing = core board
+  photo?: string;
+  term: string;
+}
+
+export interface OrgSnapshot {
+  fullName: string;
+  school: string;
+  department: string;
+  founded: string;
+  term: string; // the current term
+  intro: string;
+  vision: string;
+  missions: string[];
+  divisions: { slug: string; name: string; description: string }[];
+  members: OrgMemberSnap[]; // every term
+  history: { year: string; title: string; text: string }[];
+}
+
 export interface ContentSnapshot {
   generatedAt: string;
   stamp?: string; // fingerprint of the published content this build was made from
@@ -66,4 +88,5 @@ export interface ContentSnapshot {
   events: RawEvent[];
   posts: RawPost[];
   products: RawProduct[];
+  organization?: OrgSnapshot | null; // missing = the organization tables do not exist yet
 }

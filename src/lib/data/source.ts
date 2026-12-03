@@ -11,3 +11,4 @@ export const rawPosts = content.posts;
 export const rawProducts = content.products ?? []; // older snapshots have no products
 export const categories: Category[] = content.categories;
 export const contentStamp = content.stamp ?? '';
+export const rawOrganization = content.organization ?? null;

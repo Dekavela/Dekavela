@@ -149,6 +149,14 @@ import PageHeader from '../../../components/PageHeader.astro';
       return { who, text: ` ${verb}`, href };
     }
 
+    if (r.action === 'org.term') {
+      const copied = Number(d.copied ?? 0);
+      return {
+        who,
+        text: ` started the term ${d.to ?? ''} (was ${d.from ?? ''})` + (copied ? `, copying ${copied} members` : ''),
+      };
+    }
+
     return { who, text: ` ${r.action}` };   // an action this page does not know yet
   }
 
