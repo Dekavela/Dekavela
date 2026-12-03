@@ -1,0 +1,219 @@
+---
+// src/components/Comments.astro
+// The comment section of a post or an event. It is drawn by src/lib/comments-ui.ts,
+// which is only downloaded when the section is about to be scrolled into view.
+import { url } from '../lib/url';
+
+interface Props {
+  kind: 'post' | 'event';
+  slug: string;
+}
+const { kind, slug } = Astro.props;
+
+const configured = Boolean(
+  import.meta.env.PUBLIC_SUPABASE_URL && import.meta.env.PUBLIC_SUPABASE_ANON_KEY
+);
+---
+
+{configured && (
+  <section id="comments" class="container comments" data-comments data-kind={kind} data-slug={slug} aria-labelledby={`c-title-${kind}`}>
+    <div class="c-inner">
+      <h2 id={`c-title-${kind}`}>Comments <span class="c-count" data-c-count></span></h2>
+
+      <form class="c-compose" data-c-compose hidden novalidate>
+        <label class="sr-only" for={`c-text-${kind}`}>Write a comment</label>
+        <textarea id={`c-text-${kind}`} maxlength="500" rows="3" placeholder="Write a comment…" data-c-input></textarea>
+        <div class="c-foot">
+          <span class="c-counter" data-c-counter>0/500</span>
+          <button class="btn" type="submit" data-c-submit disabled>Post comment</button>
+        </div>
+      </form>
+
+      <p class="c-signin" data-c-signin hidden>
+        <a href={url('login/')}>Sign in</a> to join the conversation.
+      </p>
+
+      <p class="c-msg" role="status" aria-live="polite" data-c-msg>Loading comments…</p>
+      <ol class="c-list" data-c-list></ol>
+      <p class="c-empty" data-c-empty hidden>No comments yet.</p>
+      <p><button class="btn btn--ghost" type="button" data-c-more hidden>Load more</button></p>
+    </div>
+  </section>
+)}
+
+<!-- is:global because the rows are created by JavaScript. -->
+<style is:global>
+  .comments {
+    padding-block: var(--space-4) var(--space-5);
+    border-top: 1px solid var(--color-line);
+  }
+  .c-inner {
+    max-width: 46rem;
+  }
+  .comments h2 {
+    font-size: clamp(2rem, 4vw, 3rem);
+  }
+  .c-count {
+    color: var(--color-muted);
+    font-size: 0.6em;
+  }
+
+  .c-compose {
+    margin-top: var(--space-3);
+    display: grid;
+    gap: var(--space-1);
+  }
+  .c-compose textarea {
+    width: 100%;
+    min-height: 6rem;
+    padding: 0.8rem 0.9rem;
+    border: 1px solid var(--color-line);
+    border-radius: 0;
+    background: var(--color-surface);
+    color: inherit;
+    font-family: inherit;
+    font-size: max(1rem, 16px);
+    line-height: 1.5;
+    resize: vertical;
+  }
+  .c-compose textarea:focus-visible {
+    outline: none;
+    border-color: var(--color-text);
+  }
+  .c-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+  .c-counter {
+    font-size: 0.8rem;
+    color: var(--color-muted);
+  }
+  .c-signin {
+    margin-top: var(--space-3);
+    color: var(--color-muted);
+  }
+  .c-signin a {
+    color: var(--color-text);
+    border-bottom: 1px solid var(--color-text);
+  }
+  .c-msg {
+    min-height: 1.6em;
+    margin-top: var(--space-1);
+    font-size: 0.9rem;
+    color: var(--color-muted);
+  }
+  .c-empty {
+    padding-block: var(--space-2);
+    color: var(--color-muted);
+  }
+
+  .c-list {
+    list-style: none;
+    margin: var(--space-2) 0 0;
+    padding: 0;
+    border-top: 1px solid var(--color-text);
+  }
+  .c-list:empty {
+    border-top: 0;
+  }
+  .c-item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-2);
+    padding-block: var(--space-2);
+    border-bottom: 1px solid var(--color-line);
+  }
+  .c-av {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border: 1px solid var(--color-line);
+    border-radius: 50%;
+    overflow: hidden;
+    background: var(--color-surface);
+    color: var(--color-muted);
+    font-family: var(--font-display);
+    font-size: 0.8rem;
+  }
+  .c-av img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .c-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.2rem var(--space-2);
+  }
+  .c-name {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .c-time {
+    font-size: 0.8rem;
+    color: var(--color-muted);
+  }
+  .c-del {
+    margin-left: auto;
+    min-height: 44px;
+    padding: 0 0.4rem;
+    border: 0;
+    background: transparent;
+    color: var(--color-muted);
+    font: inherit;
+    font-size: 0.75rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  @media (hover: hover) {
+    .c-del:hover:not(:disabled) {
+      color: var(--color-alert);
+    }
+  }
+  .c-del:disabled {
+    opacity: 0.5;
+  }
+  .c-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+</style>
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-comments]');
+
+  if (root) {
+    let started = false;
+    const start = () => {
+      if (started) return;
+      started = true;
+      import('../lib/comments-ui')
+        .then((m) => m.init(root))
+        .catch(() => {
+          const msg = root.querySelector('[data-c-msg]');
+          if (msg) msg.textContent = 'Comments are unavailable right now.';
+        });
+    };
+
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            io.disconnect();
+            start();
+          }
+        },
+        { rootMargin: '400px 0px' }
+      );
+      io.observe(root);
+    } else {
+      start();
+    }
+  }
+</script>

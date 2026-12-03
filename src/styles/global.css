@@ -712,6 +712,17 @@ html.js .reveal.in {
   ::view-transition-new(bottom-bar) {
     animation: none;
   }
+
+    /* The + button must not cross-fade while the page changes. */
+  ::view-transition-group(quick-fab) {
+    animation-duration: 0s;
+  }
+  ::view-transition-old(quick-fab) {
+    display: none;
+  }
+  ::view-transition-new(quick-fab) {
+    animation: none;
+  }
 }
 @keyframes vt-out {
   to { opacity: 0; }

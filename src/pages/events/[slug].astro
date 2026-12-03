@@ -11,6 +11,7 @@ import { formatDateRange, formatTimeRange } from '../../lib/format';
 import { getAllEvents } from '../../lib/data/events';
 import { getPostsByEvent } from '../../lib/data/posts';
 import { site } from '../../lib/site';
+import Comments from '../../components/Comments.astro';
 
 // Generate one static page for each event.
 export function getStaticPaths() {
@@ -121,6 +122,8 @@ const eventData = {
         </ol>
       </section>
     )}
+
+    <Comments kind="event" slug={event.slug} />
 
     {relatedPosts.length > 0 && (
       <section class="container related">

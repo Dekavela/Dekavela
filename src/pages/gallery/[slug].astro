@@ -9,6 +9,7 @@ import { getAllPosts, getRelatedPosts } from '../../lib/data/posts';
 import { getEventBySlug } from '../../lib/data/events';
 import LikeButton from '../../components/LikeButton.astro';
 import ShareButton from '../../components/ShareButton.astro';
+import Comments from '../../components/Comments.astro';
 
 export function getStaticPaths() {
   return getAllPosts().map((post) => ({
@@ -86,6 +87,8 @@ const ratio = post.width && post.height ? `${post.width} / ${post.height}` : '4 
       </div>
     </div>
   </article>
+
+  <Comments kind="post" slug={post.slug} />
 
   {related.length > 0 && (
     <section class="container related">

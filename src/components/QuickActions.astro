@@ -1,0 +1,468 @@
+---
+// src/components/QuickActions.astro
+// Phones only, staff only. A + button above the bottom bar opens a sheet with quick actions.
+// The role only decides what to SHOW. The database still protects every action.
+import { url } from '../lib/url';
+import { adminSections, adminCreate } from '../lib/admin-menu';
+
+const ICON: Record<string, string> = {
+  'New post': '<rect x="3" y="3.5" width="18" height="17" rx="1"/><circle cx="9" cy="9.5" r="1.5"/><path d="m21 16-5-5-9 9"/>',
+  'New event': '<rect x="3" y="4.5" width="18" height="16" rx="1"/><path d="M3 9.5h18M8 3v3M16 3v3"/>',
+  'New product': '<path d="M5 8h14l-1 12H6L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+};
+---
+
+<button class="qa-fab" type="button" aria-label="Quick actions" aria-expanded="false"
+  aria-controls="qa-sheet" data-qa-fab hidden>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+    stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+</button>
+
+<div class="qa-scrim" data-qa-scrim></div>
+
+<div id="qa-sheet" class="qa-sheet" role="dialog" aria-modal="true" aria-label="Quick actions" inert data-qa-sheet>
+  <div class="qa-handle" data-qa-drag aria-hidden="true"><span></span></div>
+  <header class="qa-head">
+    <h2>Quick actions</h2>
+    <button class="qa-close" type="button" data-qa-close aria-label="Close">✕</button>
+  </header>
+
+  <div class="qa-body">
+    <section data-qa-create hidden>
+      <p class="eyebrow">Create</p>
+      <div class="qa-tiles">
+        {adminCreate.map((l) => (
+          <a class="qa-tile" href={url(l.href)} data-perm={l.perm} hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={ICON[l.label]} />
+            <span>{l.label}</span>
+          </a>
+        ))}
+      </div>
+    </section>
+
+    <section>
+      <p class="eyebrow">Needs you</p>
+      <ul class="qa-list">
+        <li>
+          <a class="qa-row" href={url('admin/review/')}>
+            <span class="qa-label">Review</span>
+            <span class="qa-meta" data-qa-review>Waiting items</span>
+          </a>
+        </li>
+        <li data-perm="site.publish" hidden>
+          <button class="qa-row" type="button" data-qa-publish>
+            <span class="qa-label">Publish site</span>
+            <span class="qa-meta" data-qa-publish-meta>Rebuild the website now</span>
+          </button>
+        </li>
+      </ul>
+    </section>
+
+    <section>
+      <p class="eyebrow">Go to</p>
+      <ul class="qa-grid" data-qa-go>
+        {adminSections.map((l) => (
+          <li data-perm={l.perm} hidden>
+            <a href={url(l.href)}>{l.label}</a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  </div>
+</div>
+
+<style>
+  /* ----- The + button ----- */
+  .qa-fab {
+    position: fixed;
+    left: 14px;
+    /* above the bottom bar AND the circle that pops out of its notch */
+    bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+    z-index: 46;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 1.5px solid var(--color-text);
+    border-radius: 50%;
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+    cursor: pointer;
+    view-transition-name: quick-fab;
+    animation: qa-pop 380ms var(--ease) both;
+    transition: transform var(--duration) var(--ease);
+  }
+  .qa-fab svg {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .qa-fab:active {
+    transform: scale(0.9);
+  }
+  @keyframes qa-pop {
+    from { opacity: 0; transform: scale(0.6); }
+    to   { opacity: 1; transform: none; }
+  }
+
+  /* ----- The sheet ----- */
+  .qa-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 71;
+    background: rgba(0, 0, 0, 0.5);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 300ms var(--ease), visibility 0s linear 300ms;
+  }
+  .qa-scrim.open {
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+  .qa-sheet {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 72;                        /* above the notification sheet (70) and the bottom bar (45) */
+    display: flex;
+    flex-direction: column;
+    max-height: 88dvh;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-top: 1px solid var(--color-text);
+    border-radius: 20px 20px 0 0;
+    background: var(--color-bg);
+    transform: translateY(100%);
+    visibility: hidden;
+    transition: transform 380ms var(--ease), visibility 0s linear 380ms;
+  }
+  .qa-sheet.open {
+    transform: none;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+
+  .qa-handle {
+    display: grid;
+    place-items: center;
+    height: 28px;
+    touch-action: none;                 /* lets a finger drag the sheet instead of scrolling the page */
+    cursor: grab;
+  }
+  .qa-handle span {
+    width: 2.5rem;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--color-line);
+  }
+  .qa-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 var(--space-3) var(--space-1);
+  }
+  .qa-head h2 {
+    font-size: 1.6rem;
+  }
+  .qa-close {
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--color-line);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .qa-body {
+    display: grid;
+    gap: var(--space-3);
+    padding: 0 var(--space-3) var(--space-3);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .qa-body .eyebrow {
+    margin-bottom: 0.5rem;
+  }
+
+  /* Create tiles */
+  .qa-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(6.2rem, 1fr));
+    gap: var(--space-1);
+  }
+  .qa-tile {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 0.5rem;
+    min-height: 5.5rem;
+    padding: var(--space-1);
+    border: 1px solid var(--color-text);
+    text-align: center;
+    font-size: 0.78rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    transition: transform var(--duration) var(--ease), background var(--duration) var(--ease);
+  }
+  .qa-tile svg {
+    width: 1.6rem;
+    height: 1.6rem;
+  }
+  .qa-tile:active {
+    transform: scale(0.96);
+    background: var(--color-surface);
+  }
+
+  /* Needs you */
+  .qa-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--color-text);
+  }
+  .qa-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    width: 100%;
+    min-height: 56px;
+    padding: 0;
+    border: 0;
+    border-bottom: 1px solid var(--color-line);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .qa-row:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .qa-label {
+    font-family: var(--font-display);
+    font-size: 1.3rem;
+  }
+  .qa-meta {
+    font-size: 0.85rem;
+    color: var(--color-muted);
+    text-align: right;
+  }
+  .qa-meta.alert {
+    color: var(--color-alert);
+    font-weight: 600;
+  }
+
+  /* Go to */
+  .qa-grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-1);
+  }
+  .qa-grid a {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 0 0.9rem;
+    border: 1px solid var(--color-line);
+    font-size: 0.78rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    transition: border-color var(--duration) var(--ease);
+  }
+  .qa-grid a[aria-current='page'] {
+    border-color: var(--color-text);
+    background: var(--color-text);
+    color: var(--color-bg);
+  }
+
+  :global(html.qa-open) {
+    overflow: hidden;
+  }
+
+  /* Desktop has the left rail and the admin menu instead. */
+  @media (min-width: 761px) {
+    .qa-fab,
+    .qa-scrim,
+    .qa-sheet {
+      display: none !important;
+    }
+  }
+</style>
+
+<script>
+  import type { Access } from '../lib/access';
+
+  const fab = document.querySelector<HTMLButtonElement>('[data-qa-fab]');
+  const sheet = document.querySelector<HTMLElement>('[data-qa-sheet]');
+  const scrim = document.querySelector<HTMLElement>('[data-qa-scrim]');
+
+  if (fab && sheet && scrim) {
+    const closeBtn = sheet.querySelector<HTMLElement>('[data-qa-close]')!;
+    const reviewMeta = sheet.querySelector<HTMLElement>('[data-qa-review]')!;
+    const publishBtn = sheet.querySelector<HTMLButtonElement>('[data-qa-publish]')!;
+    const publishMeta = sheet.querySelector<HTMLElement>('[data-qa-publish-meta]')!;
+    const createBox = sheet.querySelector<HTMLElement>('[data-qa-create]')!;
+
+    // The + would sit on top of the form fields while typing, so it is not shown on the editor pages.
+    const onEditor = location.pathname.includes('/edit/');
+
+    // ----- Is this person staff? (cached; the rail confirms the role a moment later) -----
+    function cachedStaff(): boolean {
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith('sb-') && k.endsWith('-auth-token')) {
+            const user = JSON.parse(localStorage.getItem(k) || 'null')?.user;
+            const role = JSON.parse(localStorage.getItem('dekavela:rail-role') || 'null');
+            return !!(user && role && role.id === user.id && role.staff);
+          }
+        }
+      } catch {
+        /* ignore */
+      }
+      return false;
+    }
+
+    // ----- Which links does this person get? -----
+    let access: Access | null | undefined;
+    let canFn: ((a: Access | null, p: string) => boolean) | null = null;
+
+    function applyPerms() {
+      sheet!.querySelectorAll<HTMLElement>('[data-perm]').forEach((el) => {
+        const perm = el.dataset.perm ?? '';
+        el.hidden = !!perm && !(canFn && canFn(access ?? null, perm));
+      });
+      createBox.hidden = !createBox.querySelector('[data-perm]:not([hidden])');
+
+      // Mark the page you are on.
+      sheet!.querySelectorAll<HTMLAnchorElement>('[data-qa-go] a').forEach((a) => {
+        const here = location.pathname;
+        const dashboard = a.pathname.endsWith('/admin/');
+        const on = dashboard ? here === a.pathname : here.startsWith(a.pathname);
+        if (on) a.setAttribute('aria-current', 'page');
+        else a.removeAttribute('aria-current');
+      });
+    }
+
+    async function loadAccess() {
+      if (access !== undefined) return;
+      try {
+        const mod = await import('../lib/access');
+        canFn = mod.can;
+        access = await mod.getMyAccess();
+      } catch {
+        access = null;
+      }
+      applyPerms();
+    }
+
+    async function loadReviewCount() {
+      try {
+        const { fetchQueue } = await import('../lib/admin-review');
+        const n = (await fetchQueue()).length;
+        reviewMeta.textContent = n === 0 ? 'Nothing waiting' : `${n} waiting`;
+        reviewMeta.classList.toggle('alert', n > 0);
+      } catch {
+        reviewMeta.textContent = '';
+      }
+    }
+
+    // ----- Open and close -----
+    let isOpen = false;
+
+    function setOpen(on: boolean, restoreFocus = true) {
+      isOpen = on;
+      sheet!.classList.toggle('open', on);
+      scrim!.classList.toggle('open', on);
+      sheet!.toggleAttribute('inert', !on);
+      fab!.setAttribute('aria-expanded', String(on));
+      document.documentElement.classList.toggle('qa-open', on);
+      if (on) window.setTimeout(() => closeBtn.focus(), 60);
+      else if (restoreFocus) fab!.focus();
+    }
+
+    async function open() {
+      setOpen(true);
+      loadAccess();          // usually already loaded; this just makes sure
+      loadReviewCount();     // always fresh
+    }
+
+    fab.addEventListener('click', () => (isOpen ? setOpen(false) : open()));
+    closeBtn.addEventListener('click', () => setOpen(false));
+    scrim.addEventListener('click', () => setOpen(false));
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && isOpen) setOpen(false);
+    });
+    // Going to another page: close without moving focus.
+    sheet.addEventListener('click', (ev) => {
+      if ((ev.target as Element).closest('a')) setOpen(false, false);
+    });
+
+    // ----- Drag the handle down to close -----
+    const handle = sheet.querySelector<HTMLElement>('[data-qa-drag]')!;
+    let startY = 0;
+    let dy = 0;
+    let dragging = false;
+
+    handle.addEventListener('pointerdown', (ev) => {
+      dragging = true;
+      startY = ev.clientY;
+      dy = 0;
+      handle.setPointerCapture(ev.pointerId);
+      sheet.style.transition = 'none';
+    });
+    handle.addEventListener('pointermove', (ev) => {
+      if (!dragging) return;
+      dy = Math.max(0, ev.clientY - startY);
+      sheet.style.transform = `translateY(${dy}px)`;
+    });
+    const release = () => {
+      if (!dragging) return;
+      dragging = false;
+      sheet.style.transition = '';
+      const far = dy > 80;
+      sheet.style.transform = '';
+      if (far) setOpen(false);
+      dy = 0;
+    };
+    handle.addEventListener('pointerup', release);
+    handle.addEventListener('pointercancel', release);
+
+    // ----- Publish site (one tap, no trip to the dashboard) -----
+    publishBtn.addEventListener('click', async () => {
+      publishBtn.disabled = true;
+      publishMeta.textContent = 'Starting…';
+      let mod: typeof import('../lib/admin-site') | null = null;
+      try {
+        mod = await import('../lib/admin-site');
+        await mod.requestRebuild();
+        publishMeta.textContent = 'Started. Live in about 2 min.';
+      } catch (err) {
+        publishMeta.textContent = mod ? mod.publishError(err) : 'Something went wrong. Please try again.';
+      }
+      window.setTimeout(() => (publishBtn.disabled = false), 5000);
+    });
+
+    // ----- Show the button only to staff -----
+    function setStaff(on: boolean) {
+      fab!.hidden = !on || onEditor;
+      if (!on && isOpen) setOpen(false, false);
+      if (on) {
+        // Get the permissions ready so the sheet is complete the moment it opens.
+        window.setTimeout(loadAccess, 800);
+      }
+    }
+
+    setStaff(cachedStaff());
+    document.addEventListener('dekavela:staff', (ev) => setStaff(!!(ev as CustomEvent).detail));
+  }
+</script>

@@ -13,6 +13,7 @@ import ScrollDots from '../components/ScrollDots.astro';
 import BottomBar from '../components/BottomBar.astro';
 import NotificationPanel from '../components/NotificationPanel.astro';
 import AdminNav from '../components/AdminNav.astro';
+import QuickActions from '../components/QuickActions.astro';
 
 interface Props {
   title?: string;
@@ -102,6 +103,7 @@ const csp = [
     <NotificationPanel />
     <ScrollDots />
     <BottomBar />
+    <QuickActions />
     <main id="main">
       {isAdmin ? (
         <div class="admin-frame">

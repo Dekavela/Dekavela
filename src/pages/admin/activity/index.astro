@@ -149,6 +149,14 @@ import PageHeader from '../../../components/PageHeader.astro';
       return { who, text: ` ${verb}`, href };
     }
 
+    if (r.action === 'comment.delete') {
+      return { who, text: ` deleted a comment on “${d.title ?? ''}”` };
+    }
+    if (r.action === 'comment.block') {
+      const on = String(d.blocked) === 'true';
+      return { who, text: ` ${on ? 'blocked' : 'unblocked'} ${d.name ?? 'someone'} ${on ? 'from' : 'for'} commenting` };
+    }
+
     if (r.action === 'org.term') {
       const copied = Number(d.copied ?? 0);
       return {

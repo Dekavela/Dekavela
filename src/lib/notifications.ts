@@ -9,7 +9,7 @@ export interface Actor {
   avatar: string | null;
 }
 
-export type NotifKind = 'update' | 'post' | 'event' | 'like' | 'signup' | 'review' | 'autopub';
+export type NotifKind = 'update' | 'post' | 'event' | 'like' | 'comment' | 'signup' | 'review' | 'autopub';
 
 export interface NotifItem {
   id: string;
@@ -117,7 +117,7 @@ async function fetchPublic(): Promise<NotifItem[]> {
 }
 
 interface ServerRow {
-  n_kind: 'like' | 'signup' | 'review' | 'autopub';
+  n_kind: 'like' | 'comment' | 'signup' | 'review' | 'autopub';
   n_at: string;
   n_slug: string | null;
   n_title: string | null;
@@ -125,6 +125,8 @@ interface ServerRow {
   n_total: number | string;
   n_actors: Actor[] | null;
   n_pending: boolean | null;
+  n_sub: string | null;
+  n_extra: string | null;
 }
 
 async function fetchPrivate(): Promise<NotifItem[]> {
@@ -147,6 +149,22 @@ async function fetchPrivate(): Promise<NotifItem[]> {
           href: 'admin/users/',
           actors,
           total: 1,
+        };
+      }
+
+      if (r.n_kind === 'comment') {
+        const section = r.n_sub === 'event' ? 'events' : 'gallery';
+        return {
+          id: `c:${r.n_sub}:${r.n_slug}`,
+          kind: 'comment',
+          at: r.n_at,
+          title: r.n_title ?? '',
+          text: r.n_extra ?? '',
+          href: `${section}/${r.n_slug}/#comments`,
+          image: r.n_thumb ?? undefined,
+          actors,
+          total: Number(r.n_total),
+          sub: r.n_sub ?? undefined,
         };
       }
 

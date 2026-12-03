@@ -527,6 +527,71 @@ export const helpTopics: HelpTopic[] = [
       tips: ['Entri yang ditulis oleh sistem, seperti penerbitan otomatis dan terjadwal, tidak punya nama orang.'],
     },
   },
+
+    {
+    key: 'comments',
+    perm: 'comments.moderate',
+    en: {
+      title: 'Moderating comments',
+      summary: 'Visitors who are signed in can comment on posts and events. For Admins and Owners.',
+      steps: [
+        'Open **Comments**. The list shows every comment, newest first, with the post or event it belongs to.',
+        'Press **Delete** to remove a comment for everyone. The deletion is written to the activity log.',
+        'Press **Block commenter** to stop a person from writing more comments. They can still read. Blocked people are listed at the bottom, where you can **Unblock** them.',
+        'Everyone can delete their own comments. Authors see new comments in the bell (**Likes & comments** tab).',
+      ],
+      tips: [
+        'You cannot block yourself or anyone with the same or a higher role.',
+        'Deleting a post or event also deletes its comments.',
+        'Each account may post 20 comments per hour, with a 10-second pause between comments.',
+      ],
+    },
+    id: {
+      title: 'Memoderasi komentar',
+      summary: 'Pengunjung yang sudah login dapat berkomentar pada post dan event. Untuk Admin dan Owner.',
+      steps: [
+        'Buka **Comments**. Daftar menampilkan semua komentar, terbaru lebih dulu, beserta post atau event-nya.',
+        'Tekan **Delete** untuk menghapus komentar bagi semua orang. Penghapusan dicatat di activity log.',
+        'Tekan **Block commenter** untuk menghentikan seseorang menulis komentar lagi. Mereka tetap bisa membaca. Orang yang diblokir tercantum di bagian bawah, tempat Anda bisa **Unblock**.',
+        'Setiap orang bisa menghapus komentarnya sendiri. Pembuat konten melihat komentar baru di lonceng (tab **Likes & comments**).',
+      ],
+      tips: [
+        'Anda tidak bisa memblokir diri sendiri atau orang dengan peran yang sama atau lebih tinggi.',
+        'Menghapus post atau event juga menghapus komentarnya.',
+        'Setiap akun maksimal 20 komentar per jam, dengan jeda 10 detik di antara komentar.',
+      ],
+    },
+  },
+
+    {
+    key: 'mobile',
+    perm: '',
+    en: {
+      title: 'Using the dashboard on a phone',
+      summary: 'Staff get a + button on every page, so nothing is more than one tap away.',
+      steps: [
+        'Tap the **+** button on the left, above the bottom bar.',
+        '**Create** starts a new post, event or product. You only see what your role allows.',
+        '**Needs you** shows how many items wait for review, and **Publish site** rebuilds the website in one tap.',
+        '**Go to** lists every admin section. There is no sideways menu to swipe.',
+        'Close the sheet by tapping outside it, tapping ✕, or dragging the handle at the top downwards.',
+      ],
+      tips: ['The + button is hidden on the editor pages, so it never covers what you are typing.'],
+    },
+    id: {
+      title: 'Memakai dashboard di ponsel',
+      summary: 'Staf mendapat tombol + di setiap halaman, jadi semuanya hanya berjarak satu ketukan.',
+      steps: [
+        'Ketuk tombol **+** di sebelah kiri, di atas bilah bawah.',
+        '**Create** memulai post, event, atau produk baru. Anda hanya melihat yang diizinkan oleh peran Anda.',
+        '**Needs you** menunjukkan berapa item yang menunggu review, dan **Publish site** membangun ulang situs dengan satu ketukan.',
+        '**Go to** mencantumkan semua bagian admin. Tidak ada menu samping yang harus digeser.',
+        'Tutup sheet dengan mengetuk di luarnya, mengetuk ✕, atau menarik pegangan di bagian atas ke bawah.',
+      ],
+      tips: ['Tombol + disembunyikan di halaman editor, agar tidak menutupi yang sedang Anda ketik.'],
+    },
+  },
+  
   {
     key: 'notifications',
     perm: '',
@@ -535,7 +600,7 @@ export const helpTopics: HelpTopic[] = [
       summary: 'The bell tells you what is new.',
       steps: [
         'The bell is in the left rail on desktop, and next to the menu button on phones. A red dot means something is new.',
-        'The tabs: **News** (new posts and events), **Likes** (who liked your posts, grouped; open a group to see everyone), **Admin** (new registrations, items waiting for review and automatic publishes; Admins and Owners only), and **Website update** (recent changes to the site).',
+        'The tabs: **News** (new posts and events), **Likes & comments** (who liked or commented on your posts and events, grouped; open a like group to see everyone), **Admin** (new registrations, items waiting for review and automatic publishes; Admins and Owners only), and **Website update** (recent changes to the site).',
         'Opening the panel marks everything as read. New rows stay highlighted until you close it.',
       ],
       tips: [
@@ -548,7 +613,7 @@ export const helpTopics: HelpTopic[] = [
       summary: 'Lonceng memberi tahu Anda apa yang baru.',
       steps: [
         'Lonceng ada di rail kiri pada desktop, dan di samping tombol menu pada ponsel. Titik merah berarti ada yang baru.',
-        'Tab-tabnya: **News** (post dan event baru), **Likes** (siapa yang menyukai post Anda, dikelompokkan; buka satu kelompok untuk melihat semuanya), **Admin** (pendaftaran baru, item yang menunggu review, dan penerbitan otomatis; hanya untuk Admin dan Owner), serta **Website update** (perubahan terbaru pada situs).',
+        'Tab-tabnya: **News** (post dan event baru), **Likes & comments** (siapa yang menyukai atau berkomentar pada post dan event Anda, dikelompokkan; buka satu kelompok like untuk melihat semuanya), **Admin** (pendaftaran baru, item yang menunggu review, dan penerbitan otomatis; hanya untuk Admin dan Owner), serta **Website update** (perubahan terbaru pada situs).',
         'Membuka panel menandai semuanya sebagai sudah dibaca. Baris yang baru tetap disorot sampai panel ditutup.',
       ],
       tips: [

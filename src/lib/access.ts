@@ -40,6 +40,7 @@ const PERMISSION_LABELS: Record<string, string> = {
   'notifications.all': 'See all likes',
   'media.manage': 'Manage media library',
   'org.manage': 'Edit the About page',
+  'comments.moderate': 'Moderate comments',
 };
 
 /** Friendly name for a permission. Unknown ones become "Some thing" from "some.thing". */

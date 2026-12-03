@@ -1,0 +1,258 @@
+---
+// src/pages/admin/comments/index.astro
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import PageHeader from '../../../components/PageHeader.astro';
+---
+
+<BaseLayout title="Comments — Dekavela" noindex>
+  <PageHeader
+    eyebrow="Admin"
+    title="Comments"
+    lead="Every comment on posts and events, newest first. Delete spam, or block a person from commenting."
+  />
+
+  <section class="section container">
+    <p id="loading" class="form-msg">Checking your access…</p>
+    <div id="denied" class="empty" hidden>You do not have access to this area.</div>
+
+    <div id="panel" hidden>
+      <p id="status" class="form-msg" role="status" aria-live="polite"></p>
+      <ul id="list" class="admin-list"></ul>
+      <p><button id="more" class="btn btn--ghost" type="button" hidden>Load more</button></p>
+
+      <h2 class="blk-title">Blocked people</h2>
+      <p class="hint-text">Blocked people can still read comments, but cannot write any. Their old comments stay until you delete them.</p>
+      <ul id="blocked" class="admin-list"></ul>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  #more {
+    margin-top: var(--space-4);
+  }
+  .blk-title {
+    margin-top: var(--space-5);
+    font-size: 1.8rem;
+  }
+</style>
+
+<!-- is:global because the rows are created by JavaScript. -->
+<style is:global>
+  .cm-row {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+  .cm-body {
+    margin-top: 0.3rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .cm-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+  }
+  .cm-actions .btn {
+    padding: 0.7rem 1.2rem;
+  }
+  .cm-msg {
+    font-size: 0.85rem;
+    color: var(--color-muted);
+  }
+  .cm-row .title {
+    font-size: 1.2rem;
+  }
+  .cm-tag {
+    margin-left: 0.4rem;
+    padding: 0.1rem 0.5rem;
+    border: 1px solid var(--color-alert);
+    color: var(--color-alert);
+    font-size: 0.68rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+</style>
+
+<script>
+  import { authAvailable, getSession } from '../../../lib/auth';
+  import { getMyAccess, can } from '../../../lib/access';
+  import {
+    listAllComments, listBlocked, removeComment, setBlocked, commentError, type ModComment,
+  } from '../../../lib/comments';
+  import { timeAgo } from '../../../lib/notifications';
+  import { url } from '../../../lib/url';
+
+  const $ = (id: string) => document.getElementById(id) as HTMLElement;
+  const PAGE_SIZE = 20;
+
+  let offset = 0;
+  let total = 0;
+  let ticket = 0;
+  let busy = false;
+
+  const list = $('list');
+  const blockedList = $('blocked');
+  const statusEl = $('status');
+  const moreBtn = $('more') as HTMLButtonElement;
+
+  function button(label: string, cls: string) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = cls;
+    b.textContent = label;
+    return b;
+  }
+
+  // Everything below uses textContent, never innerHTML, because comments and names come from users.
+  function makeRow(c: ModComment): HTMLLIElement {
+    const li = document.createElement('li');
+    li.className = 'admin-row cm-row';
+
+    const main = document.createElement('div');
+    const a = document.createElement('a');
+    a.className = 'title';
+    a.href = `${url(c.kind === 'event' ? `events/${c.slug}/` : `gallery/${c.slug}/`)}#comments`;
+    a.textContent = c.title ?? c.slug;
+    const sub = document.createElement('span');
+    sub.className = 'sub';
+    sub.textContent = `${c.kind === 'event' ? 'Event' : 'Post'} · ${c.name ?? 'Someone'} · ${timeAgo(c.at)}`;
+    if (c.blocked) {
+      const tag = document.createElement('span');
+      tag.className = 'cm-tag';
+      tag.textContent = 'Blocked';
+      sub.append(tag);
+    }
+    const body = document.createElement('p');
+    body.className = 'cm-body';
+    body.textContent = c.body;
+    main.append(a, sub, body);
+
+    const actions = document.createElement('div');
+    actions.className = 'cm-actions';
+    const del = button('Delete', 'btn btn--danger');
+    const block = button(c.blocked ? 'Unblock' : 'Block commenter', 'btn btn--ghost');
+    const msg = document.createElement('p');
+    msg.className = 'cm-msg';
+    msg.setAttribute('role', 'status');
+
+    del.addEventListener('click', async () => {
+      if (busy || !confirm('Delete this comment? It is removed for everyone.')) return;
+      busy = true;
+      [del, block].forEach((b) => (b.disabled = true));
+      msg.textContent = 'Deleting…';
+      try {
+        await removeComment(c.id);
+        li.remove();
+      } catch (err) {
+        msg.textContent = commentError(err);
+        [del, block].forEach((b) => (b.disabled = false));
+      }
+      busy = false;
+    });
+
+    block.addEventListener('click', async () => {
+      const who = c.name ?? 'this person';
+      const next = !c.blocked;
+      if (busy || (next && !confirm(`Block ${who} from commenting?`))) return;
+      busy = true;
+      [del, block].forEach((b) => (b.disabled = true));
+      msg.textContent = 'Saving…';
+      try {
+        await setBlocked(c.userId, next);
+        busy = false;
+        await Promise.all([load(true), loadBlocked()]);
+        return;
+      } catch (err) {
+        msg.textContent = commentError(err);
+        [del, block].forEach((b) => (b.disabled = false));
+      }
+      busy = false;
+    });
+
+    actions.append(del, block, msg);
+    li.append(main, actions);
+    return li;
+  }
+
+  async function load(reset: boolean) {
+    const run = ++ticket;
+    if (reset) {
+      offset = 0;
+      list.replaceChildren();
+    }
+    statusEl.textContent = 'Loading…';
+    moreBtn.hidden = true;
+
+    try {
+      const { rows, total: count } = await listAllComments(offset, PAGE_SIZE);
+      if (run !== ticket) return;
+      list.append(...rows.map(makeRow));
+      offset += rows.length;
+      total = count;
+      statusEl.textContent = total === 0 ? 'No comments yet.' : `${total} ${total === 1 ? 'comment' : 'comments'}.`;
+      moreBtn.hidden = offset >= total;
+    } catch (err) {
+      if (run !== ticket) return;
+      statusEl.textContent = commentError(err);
+    }
+  }
+
+  async function loadBlocked() {
+    try {
+      const rows = await listBlocked();
+      blockedList.replaceChildren(
+        ...rows.map((b) => {
+          const li = document.createElement('li');
+          li.className = 'admin-row';
+          const name = document.createElement('span');
+          name.className = 'title';
+          name.textContent = b.name ?? 'Unknown account';
+          const unblock = button('Unblock', 'btn btn--ghost');
+          unblock.addEventListener('click', async () => {
+            unblock.disabled = true;
+            try {
+              await setBlocked(b.userId, false);
+              await Promise.all([load(true), loadBlocked()]);
+            } catch (err) {
+              statusEl.textContent = commentError(err);
+              unblock.disabled = false;
+            }
+          });
+          li.append(name, unblock);
+          return li;
+        })
+      );
+    } catch (err) {
+      statusEl.textContent = commentError(err);
+    }
+  }
+
+  async function main() {
+    const loading = $('loading');
+
+    if (!authAvailable) {
+      loading.hidden = true;
+      $('denied').hidden = false;
+      return;
+    }
+    if (!(await getSession())) {
+      location.replace(url('login/'));
+      return;
+    }
+
+    const access = await getMyAccess();
+    loading.hidden = true;
+    if (!access || !can(access, 'comments.moderate')) {
+      $('denied').hidden = false;
+      return;
+    }
+    $('panel').hidden = false;
+
+    moreBtn.addEventListener('click', () => load(false));
+    await Promise.all([load(true), loadBlocked()]);
+  }
+
+  main();
+</script>

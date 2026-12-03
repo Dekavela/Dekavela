@@ -359,7 +359,7 @@ import { url } from '../lib/url';
   type TabId = 'news' | 'likes' | 'admin' | 'updates';
   const TABS: { id: TabId; label: string; kinds: NotifItem['kind'][]; empty: string }[] = [
     { id: 'news', label: 'News', kinds: ['post', 'event'], empty: 'No news yet. New work and events will show up here.' },
-    { id: 'likes', label: 'Likes', kinds: ['like'], empty: 'No likes yet.' },
+    { id: 'likes', label: 'Likes & comments', kinds: ['like', 'comment'], empty: 'No likes or comments yet.' },
     { id: 'admin', label: 'Admin', kinds: ['signup', 'review', 'autopub'], empty: 'Nothing needs your attention.' },
     { id: 'updates', label: 'Website update', kinds: ['update'], empty: 'No updates yet.' },
   ];
@@ -393,7 +393,7 @@ import { url } from '../lib/url';
     function visibleTabs() {
       const s = state;
       return TABS.filter((t) => {
-        if (t.id === 'likes') return !!s && !!s.userId && (s.staff || s.items.some((i) => i.kind === 'like'));
+        if (t.id === 'likes') return !!s && !!s.userId && (s.staff || s.items.some((i) => i.kind === 'like' || i.kind === 'comment'));
         if (t.id === 'admin') return !!s && s.admin;
         return true;
       });
@@ -513,7 +513,7 @@ import { url } from '../lib/url';
     const CAP_WORD: Record<string, string> = { post: 'Post', event: 'Event', product: 'Product' };
 
     /** "Ann liked …", "Ann and Bo liked …", "Ann, Bo and 24 others liked …" */
-    function likeText(i: NotifItem): HTMLElement {
+    function likeText(i: NotifItem, verb = 'liked'): HTMLElement {
       const actors = i.actors ?? [];
       const total = i.total ?? actors.length;
       const named = actors.slice(0, 2).filter((a) => a.name);
@@ -531,7 +531,7 @@ import { url } from '../lib/url';
         line.append(bold(named[0].name!), rest > 0 ? ', ' : ' and ', bold(named[1].name!));
         if (rest > 0) line.append(` and ${others(rest)}`);
       }
-      line.append(` liked “${i.title}”`);
+      line.append(` ${verb} “${i.title}”`);
       text.append(line, timeLine(i.at));
       return text;
     }
@@ -619,6 +619,23 @@ import { url } from '../lib/url';
 
       if (i.kind === 'like') {
         el.append(avatar(i.actors?.[0]), likeText(i));
+      } else if (i.kind === 'comment') {
+        const actors = i.actors ?? [];
+        const t = likeText(i, 'commented on');
+        if (i.text) {
+          const quote = document.createElement('span');
+          quote.className = 'np-sub';
+          quote.textContent = `“${i.text}”`;
+          t.insertBefore(quote, t.lastChild);   // between the sentence and the time
+        }
+        if (actors.length > 1) {
+          const stack = document.createElement('span');
+          stack.className = 'np-stack';
+          stack.append(...actors.slice(0, 2).map(avatar));
+          el.append(stack, t);
+        } else {
+          el.append(avatar(actors[0]), t);
+        }
       } else if (i.kind === 'signup') {
         const line = document.createElement('span');
         line.append(bold(i.title), ' registered');

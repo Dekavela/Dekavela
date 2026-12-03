@@ -23,10 +23,10 @@ import { url } from '../../lib/url';
         <div><dt>Permissions</dt><dd id="perm-count"></dd></div>
       </dl>
 
-      <section class="attention" id="attention" aria-labelledby="att-title" hidden>
+      <section class="attention" id="attention" aria-labelledby="att-title">
         <h2 id="att-title">Needs attention</h2>
         <ul class="att-list" id="att-list"></ul>
-        <p class="hint-text" id="att-empty" hidden>Nothing needs attention right now.</p>
+        <p class="hint-text" id="att-empty">Loading…</p>
       </section>
 
       <div id="publish" class="publish-box" hidden>
@@ -48,7 +48,7 @@ import { url } from '../../lib/url';
       <p class="hint-text">New here? <a class="back-link" href={url('admin/help/')}>Read the help guides</a> (English and Bahasa Indonesia).</p>
 
       <details class="perm-box">
-        <summary>My permissions</summary>
+        <summary id="perm-summary">My permissions</summary>
         <ul class="perm-list" id="perms" aria-label="Your permissions"></ul>
       </details>
     </div>
@@ -106,6 +106,29 @@ import { url } from '../../lib/url';
   @media (max-width: 760px) {
     .publish-box {
       grid-template-columns: 1fr;
+    }
+  }
+
+    /* Phones: what needs you comes first, the statistics follow. */
+  @media (max-width: 760px) {
+    #panel {
+      display: flex;
+      flex-direction: column;
+    }
+    #attention {
+      order: 1;
+      margin-top: 0;
+    }
+    #overview {
+      order: 2;
+      margin-top: var(--space-4);
+    }
+    #publish {
+      order: 3;
+    }
+    .perm-box,
+    .hint-text:not(#att-empty) {
+      order: 4;
     }
   }
 </style>
@@ -215,6 +238,16 @@ import { url } from '../../lib/url';
     border: 1px solid var(--color-line);
     font-size: 0.78rem;
     color: var(--color-muted);
+  }
+
+    /* Phones: compact statistics. Role and permission count are shown in "My permissions" instead. */
+  @media (max-width: 760px) {
+    .overview > div:nth-child(-n + 2) {
+      display: none;
+    }
+    .overview dd {
+      font-size: 1.6rem;
+    }
   }
 </style>
 
@@ -424,8 +457,9 @@ import { url } from '../../lib/url';
     ]);
     const rows = [...build, ...review, ...upcoming, ...accounts, ...draftRows];
     $('att-list').replaceChildren(...rows.map(attRow));
-    $('att-empty').hidden = rows.length > 0;
-    $('attention').hidden = false;
+    const empty = $('att-empty');
+    empty.textContent = 'Nothing needs attention right now.';
+    empty.hidden = rows.length > 0;
   }
 
   // ----- Publish site -----
@@ -513,6 +547,7 @@ import { url } from '../../lib/url';
 
     $('role').textContent = roleLabel(access.role);
     $('perm-count').textContent = String(access.permissions.length);
+    $('perm-summary').textContent = `My permissions · ${roleLabel(access.role)}`;
     $('perms').replaceChildren(
       ...access.permissions.map((p) => {
         const li = document.createElement('li');
@@ -530,7 +565,9 @@ import { url } from '../../lib/url';
 
     // Both are a bonus: if they fail, the rest of the dashboard still works.
     fetchStats().then(showStats).catch(() => {});
-    showAttention(access).catch(() => {});
+    showAttention(access).catch(() => {
+      $('att-empty').textContent = 'Could not load this list. Reload the page to try again.';
+    });
   }
 
   main();
